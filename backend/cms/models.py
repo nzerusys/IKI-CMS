@@ -1,6 +1,7 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
+import uuid
 
 
 # ============================================================
@@ -147,6 +148,148 @@ class ContactMessage(models.Model):
 
 
 # ============================================================
+# ANONYMOUS QUERIES
+# ============================================================
+
+class AnonymousQuery(models.Model):
+    """
+    An anonymous message submitted through /queries/.
+
+    Design notes
+    ------------
+    - No name, phone, or raw IP is ever stored. Only an irreversible
+      SHA-256 hash of (SECRET_KEY + IP) is stored for rate limiting.
+    - `contact_email` is optional. If provided, staff can reply directly
+      via the `reply` field (emailed back). If omitted the submission
+      stays fully anonymous and the `reply` is only visible to staff.
+    - `reply` and `replied_at` persist the admin's response. The view
+      sends the HTML email first; if SMTP fails, nothing is saved so
+      the admin keeps their text in the UI and can retry.
+    - `status` drives the dashboard: NEW → REVIEWING → RESOLVED,
+      or ARCHIVED to clear.
+    """
+
+    class Category(models.TextChoices):
+        GENERAL = "general", "General Inquiry"
+        FEEDBACK = "feedback", "Feedback"
+        CONCERN = "concern", "Concern / Report"
+        SUGGESTION = "suggestion", "Suggestion"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        REVIEWING = "reviewing", "Reviewing"
+        RESOLVED = "resolved", "Resolved"
+        ARCHIVED = "archived", "Archived"
+
+    # --- Visitor-submitted content --------------------------------------
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.GENERAL,
+        db_index=True,
+    )
+    subject = models.CharField(max_length=200, blank=True)
+    message = models.TextField()
+    contact_email = models.EmailField(blank=True, null=True)
+
+    # --- Rate-limit fingerprint -----------------------------------------
+    # SHA-256 hash of SECRET_KEY + IP. Never the raw IP.
+    ip_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        db_index=True,
+        help_text="Irreversible hash used only for rate limiting.",
+    )
+
+    # --- Admin-side state ------------------------------------------------
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.NEW,
+        db_index=True,
+    )
+    reply = models.TextField(
+        blank=True,
+        help_text=(
+            "Admin reply. Emailed to contact_email when present; "
+            "stored here regardless."
+        ),
+    )
+    replied_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        "cms.AdminUser",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_queries",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    # --- Timestamps ------------------------------------------------------
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Anonymous Query"
+        verbose_name_plural = "Anonymous Queries"
+        indexes = [
+            models.Index(fields=["status", "-created_at"]),
+            # Composite index for the per-IP rate-limit lookup.
+            models.Index(fields=["ip_hash", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"Query #{self.pk} — {self.get_category_display()}"
+
+    @property
+    def is_new(self):
+        return self.status == self.Status.NEW
+
+    @property
+    def is_resolved(self):
+        return self.status == self.Status.RESOLVED
+
+    @property
+    def has_reply_channel(self):
+        return bool(self.contact_email)
+
+    @property
+    def is_replied(self):
+        return bool(self.reply)
+
+    def mark_reviewing(self, user=None):
+        if self.status == self.Status.NEW:
+            self.status = self.Status.REVIEWING
+            if user is not None and not self.reviewed_by_id:
+                self.reviewed_by = user
+                self.reviewed_at = timezone.now()
+            self.save(
+                update_fields=[
+                    "status",
+                    "reviewed_by",
+                    "reviewed_at",
+                    "updated_at",
+                ]
+            )
+
+    def mark_resolved(self, user=None):
+        self.status = self.Status.RESOLVED
+        if user is not None:
+            self.reviewed_by = user
+            self.reviewed_at = timezone.now()
+        self.save(
+            update_fields=[
+                "status",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
+
+
+# ============================================================
 # TEAM MEMBERS
 # ============================================================
 
@@ -209,13 +352,17 @@ class TeamMember(models.Model):
 
 
 # ============================================================
-# CHARITY ACTIVITIES
+# CHARITY ACTIVITIES (public label: CSR)
 # ============================================================
 
 class CharityActivity(models.Model):
     """
     A charitable activity published by IKI (e.g. paying students' school fees,
     community support drives, food distribution).
+
+    NOTE: the model name and table stay `CharityActivity` for backward
+    compatibility, but the public-facing label is "CSR" — the routes are
+    /csr and /dashboard/csr, and the API remains /api/charity/.
     """
 
     class Status(models.TextChoices):
@@ -407,6 +554,7 @@ class Publication(models.Model):
     def __str__(self):
         return self.title
 
+
 # ============================================================
 # RESEARCH PROJECTS
 # ============================================================
@@ -516,6 +664,7 @@ class ResearchProject(models.Model):
     def __str__(self):
         return self.title
 
+
 # ============================================================
 # PARTNERS & COLLABORATORS
 # ============================================================
@@ -575,6 +724,7 @@ class Partner(models.Model):
 
     def __str__(self):
         return self.name
+
 
 # ============================================================
 # NEWSLETTERS
@@ -657,6 +807,7 @@ class Newsletter(models.Model):
     def __str__(self):
         return self.title
 
+
 # ============================================================
 # PHOTO GALLERY
 # ============================================================
@@ -675,7 +826,7 @@ class Gallery(models.Model):
         TEAM = "team", "Team"
         CONFERENCE = "conference", "Conference"
         COMMUNITY = "community", "Community"
-        TRAINING = "training", "Training" 
+        TRAINING = "training", "Training"
         OTHER = "other", "Other"
 
     title = models.CharField(max_length=200)
@@ -759,6 +910,7 @@ class GalleryImage(models.Model):
 
     def __str__(self):
         return f"{self.gallery.title} — photo {self.id}"
+
 
 # ============================================================
 # NEWS & ACTIVITIES
@@ -848,6 +1000,7 @@ class NewsArticle(models.Model):
 
     def __str__(self):
         return self.title
+
 
 # ============================================================
 # ABOUT PAGE (singleton)
@@ -941,6 +1094,7 @@ class AboutPage(models.Model):
     def __str__(self):
         return "About Page"
 
+
 # ============================================================
 # SERVICES
 # ============================================================
@@ -1029,6 +1183,7 @@ class Service(models.Model):
 
     def __str__(self):
         return self.title
+
 
 # ============================================================
 # CAREERS (Job Positions)
@@ -1141,3 +1296,42 @@ class JobPosition(models.Model):
 
     def __str__(self):
         return self.title
+
+
+# ============================================================
+# NEWSLETTER SUBSCRIBERS
+# ============================================================
+
+class NewsletterSubscriber(models.Model):
+    """
+    A public visitor who subscribed to the IKI newsletter from the
+    website footer. Emails are stored lowercased and unique so the
+    subscribe endpoint is idempotent — subscribing twice just
+    reactivates the same record.
+    """
+
+    email = models.EmailField(unique=True, db_index=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    unsubscribe_token = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+    )
+
+    subscribed_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-subscribed_at"]
+        verbose_name = "Newsletter Subscriber"
+        verbose_name_plural = "Newsletter Subscribers"
+        indexes = [
+            models.Index(fields=["is_active", "-subscribed_at"]),
+        ]
+
+    def __str__(self):
+        return self.email
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.lower().strip()
+        super().save(*args, **kwargs)

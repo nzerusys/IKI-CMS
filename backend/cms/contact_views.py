@@ -1,13 +1,13 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from .email_utils import send_html_email
 from .models import ContactMessage
 
 logger = logging.getLogger(__name__)
@@ -29,10 +29,13 @@ def _serialize(msg: ContactMessage):
     }
 
 
+# ============================================================
+# Public — visitor submits the contact form
+# ============================================================
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def contact_submit_view(request):
-    """Public endpoint — visitor submits the contact form."""
     name = (request.data.get("name") or "").strip()
     email = (request.data.get("email") or "").strip().lower()
     subject = (request.data.get("subject") or "").strip()
@@ -51,32 +54,70 @@ def contact_submit_view(request):
         errors["message"] = "Message is too long (max 5000 characters)."
 
     if errors:
-        return Response({"detail": "Please fix the errors.", "errors": errors},
-                        status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"detail": "Please fix the errors.", "errors": errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     msg = ContactMessage.objects.create(
-        name=name, email=email, subject=subject, message=message,
+        name=name,
+        email=email,
+        subject=subject,
+        message=message,
     )
 
+    # Notify staff — best effort. A failure here must NEVER block the
+    # visitor's submission; we just log it.
+    try:
+        send_html_email(
+            subject=f"New contact message: {msg.subject}",
+            template_name="contact_notification.html",
+            to_email=settings.SERVER_EMAIL,
+            reply_to=[msg.email],
+            context={
+                "name": msg.name,
+                "email": msg.email,
+                "subject_line": msg.subject,
+                "message": msg.message,
+            },
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send staff notification for contact id=%s", msg.pk
+        )
+
     return Response(
-        {"detail": "Message received. We'll get back to you soon.", "id": msg.id},
+        {
+            "detail": "Message received. We'll get back to you soon.",
+            "id": msg.id,
+        },
         status=status.HTTP_201_CREATED,
     )
 
 
+# ============================================================
+# Dashboard — list, view, update status
+# ============================================================
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def contact_list_view(request):
-    """Admin — list all messages. Supports ?status=new|replied etc."""
     qs = ContactMessage.objects.all()
     status_filter = request.query_params.get("status")
     if status_filter in ("new", "read", "replied", "archived"):
         qs = qs.filter(status=status_filter)
+
     search = (request.query_params.get("q") or "").strip()
     if search:
-        qs = qs.filter(subject__icontains=search) | qs.filter(email__icontains=search) | qs.filter(name__icontains=search)
+        from django.db.models import Q
+        qs = qs.filter(
+            Q(subject__icontains=search)
+            | Q(email__icontains=search)
+            | Q(name__icontains=search)
+        )
 
     from rest_framework.pagination import PageNumberPagination
+
     paginator = PageNumberPagination()
     page = paginator.paginate_queryset(qs, request)
     return paginator.get_paginated_response([_serialize(m) for m in page])
@@ -85,12 +126,13 @@ def contact_list_view(request):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def contact_detail_view(request, pk):
-    """Admin — view or patch a message. GET marks a NEW message as READ."""
     try:
         msg = ContactMessage.objects.get(pk=pk)
     except ContactMessage.DoesNotExist:
-        return Response({"detail": "Message not found."},
-                        status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"detail": "Message not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
 
     if request.method == "GET":
         if msg.status == ContactMessage.Status.NEW:
@@ -98,7 +140,7 @@ def contact_detail_view(request, pk):
             msg.save(update_fields=["status", "updated_at"])
         return Response(_serialize(msg))
 
-    # PATCH — allow status changes only
+    # PATCH — status only
     new_status = request.data.get("status")
     if new_status in ("new", "read", "replied", "archived"):
         msg.status = new_status
@@ -106,40 +148,49 @@ def contact_detail_view(request, pk):
     return Response(_serialize(msg))
 
 
+# ============================================================
+# Dashboard — send a reply (HTML email)
+# ============================================================
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def contact_reply_view(request, pk):
-    """Admin — send a reply email to the sender and mark the message as replied."""
     try:
         msg = ContactMessage.objects.get(pk=pk)
     except ContactMessage.DoesNotExist:
-        return Response({"detail": "Message not found."},
-                        status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"detail": "Message not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
 
     reply_body = (request.data.get("reply") or "").strip()
     if not reply_body:
-        return Response({"detail": "Reply body is required."},
-                        status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"detail": "Reply body is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     subject = f"Re: {msg.subject}"
-    quoted = (
-        "\n\n---------- Original message ----------\n"
-        f"From: {msg.name} <{msg.email}>\n"
-        f"Sent: {msg.created_at:%Y-%m-%d %H:%M}\n\n"
-        f"{msg.message}"
-    )
-    body = f"{reply_body}{quoted}"
 
+    # Send first — if SMTP fails we return 502 and don't persist the reply.
+    # The admin keeps their text in the UI and can retry.
     try:
-        send_mail(
+        send_html_email(
             subject=subject,
-            message=body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[msg.email],
-            fail_silently=False,
+            template_name="contact_reply.html",
+            to_email=msg.email,
+            reply_to=[settings.SERVER_EMAIL],
+            context={
+                "name": msg.name,
+                "original_message": msg.message,
+                "reply": reply_body,
+                "subject_line": msg.subject,
+            },
         )
     except Exception as exc:
-        logger.exception("Failed to send contact reply for message id=%s", msg.pk)
+        logger.exception(
+            "Failed to send contact reply for message id=%s", msg.pk
+        )
         return Response(
             {"detail": f"Could not send email: {exc}"},
             status=status.HTTP_502_BAD_GATEWAY,
@@ -149,6 +200,14 @@ def contact_reply_view(request, pk):
     msg.status = ContactMessage.Status.REPLIED
     msg.replied_at = timezone.now()
     msg.replied_by = request.user
-    msg.save(update_fields=["reply", "status", "replied_at", "replied_by", "updated_at"])
+    msg.save(
+        update_fields=[
+            "reply",
+            "status",
+            "replied_at",
+            "replied_by",
+            "updated_at",
+        ]
+    )
 
     return Response(_serialize(msg))

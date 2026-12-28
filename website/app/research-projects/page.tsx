@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import PageHero from "@/components/PageHero";
 import { apiFetch, mediaUrl } from "@/lib/api";
 
@@ -410,6 +411,26 @@ function getInitials(title: string): string {
   );
 }
 
+function readDeepLinkProjectId(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("project");
+    if (raw) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    const match = /^#project-(\d+)$/.exec(window.location.hash);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n)) return n;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 // ============================================================
 // PAGE
 // ============================================================
@@ -419,7 +440,16 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [heroImage, setHeroImage] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Project | null>(null);
+
+  // Deep-link target id captured once on mount (client only).
+  const [deepLinkId] = useState<number | null>(() => readDeepLinkProjectId());
+
+  // Id of a project the user clicked directly.
+  const [manualSelectedId, setManualSelectedId] = useState<number | null>(null);
+
+  // When the user closes a deep-linked modal we must not reopen it.
+  const [deepLinkDismissed, setDeepLinkDismissed] = useState(false);
+
   const [activeArea, setActiveArea] = useState<string>("all");
   const [query, setQuery] = useState("");
 
@@ -440,7 +470,6 @@ export default function ProjectsPage() {
         if (data && data.length > 0) {
           setProjects(data.map(transformProject));
         } else {
-          // Backend returned empty — show the 6 seed projects until added in admin
           setProjects(FALLBACK_PROJECTS);
         }
       } catch (err) {
@@ -495,11 +524,51 @@ export default function ProjectsPage() {
     };
   }, []);
 
+  // ---------- derived selected project (no setState in effect!) ----------
+  const selectedId: number | null =
+    manualSelectedId !== null
+      ? manualSelectedId
+      : deepLinkDismissed
+      ? null
+      : deepLinkId;
+
+  const selected = useMemo<Project | null>(() => {
+    if (selectedId === null) return null;
+    return projects.find((p) => p.id === selectedId) ?? null;
+  }, [selectedId, projects]);
+
+  // ---------- close modal + clear deep-link params ----------
+  const closeModal = useCallback(() => {
+    setManualSelectedId(null);
+    setDeepLinkDismissed(true);
+
+    if (typeof window === "undefined") return;
+
+    const url = new URL(window.location.href);
+    let changed = false;
+
+    if (url.searchParams.has("project")) {
+      url.searchParams.delete("project");
+      changed = true;
+    }
+    if (/^#project-\d+$/.test(url.hash)) {
+      url.hash = "";
+      changed = true;
+    }
+    if (changed) {
+      window.history.replaceState(
+        {},
+        "",
+        url.pathname + (url.search || "") + (url.hash || "")
+      );
+    }
+  }, []);
+
   // ---------- modal: lock scroll + Escape ----------
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
+      if (e.key === "Escape") closeModal();
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -508,7 +577,12 @@ export default function ProjectsPage() {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [selected]);
+  }, [selected, closeModal]);
+
+  const openProject = (p: Project) => {
+    setDeepLinkDismissed(false);
+    setManualSelectedId(p.id);
+  };
 
   // ---------- areas for filter ----------
   const areas = useMemo(() => {
@@ -554,6 +628,27 @@ export default function ProjectsPage() {
         .sort((a, b) => a.displayOrder - b.displayOrder),
     [projects]
   );
+
+  // ---------- context-aware "Get in touch" link ----------
+  const contactHref = useMemo(() => {
+    const params = new URLSearchParams();
+
+    if (selected) {
+      params.set("subject", `Project enquiry: ${selected.title}`);
+      params.set("project", String(selected.id));
+    } else if (activeArea !== "all") {
+      const area = areas.find((a) => a.key === activeArea);
+      params.set(
+        "subject",
+        `Research enquiry: ${area?.label ?? activeArea}`
+      );
+    } else {
+      params.set("subject", "Research & projects enquiry");
+    }
+
+    const qs = params.toString();
+    return qs ? `/contact?${qs}` : "/contact";
+  }, [selected, activeArea, areas]);
 
   return (
     <>
@@ -609,7 +704,7 @@ export default function ProjectsPage() {
                     key={p.id}
                     type="button"
                     className="iki-project-featured-card"
-                    onClick={() => setSelected(p)}
+                    onClick={() => openProject(p)}
                     aria-label={`View ${p.title}`}
                   >
                     <div className="iki-project-circle-wrap">
@@ -660,10 +755,7 @@ export default function ProjectsPage() {
             {loading ? (
               <div className="iki-projects-grid">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="iki-project-tile iki-project-skel"
-                  >
+                  <div key={i} className="iki-project-tile iki-project-skel">
                     <div className="iki-project-tile-circle" />
                     <div className="iki-project-skel-bar" />
                   </div>
@@ -729,9 +821,10 @@ export default function ProjectsPage() {
                         key={p.id}
                         type="button"
                         className="iki-project-tile"
-                        onClick={() => setSelected(p)}
+                        onClick={() => openProject(p)}
                         aria-label={`View ${p.title}`}
                       >
+                        {/* Circle image only — title now lives BELOW */}
                         <div className="iki-project-tile-circle">
                           {p.coverImage ? (
                             <img
@@ -744,20 +837,26 @@ export default function ProjectsPage() {
                               {getInitials(p.title)}
                             </div>
                           )}
+
+                          {/* Hover overlay — actions only */}
                           <div className="iki-project-tile-overlay">
-                            <span className="iki-project-tile-title">
-                              {p.title}
-                            </span>
                             <div className="iki-project-tile-actions">
                               <span className="iki-project-eye-btn">
                                 <i className="bi bi-eye-fill"></i>
                               </span>
                               <span className="iki-project-eye-btn">
-                                <i className="bi bi-link-45deg"></i>
+                                <i className="bi bi-arrow-up-right"></i>
                               </span>
                             </div>
                           </div>
                         </div>
+
+                        {/* Title row — always visible, below the circle */}
+                        <div className="iki-project-tile-title">
+                          {p.title}
+                        </div>
+
+                        {/* Meta row */}
                         <div className="iki-project-tile-meta">
                           <span className="iki-project-status-pill">
                             {p.statusLabel}
@@ -790,9 +889,9 @@ export default function ProjectsPage() {
                 </span>
               </div>
             </div>
-            <a href="/contact" className="iki-btn-outline">
+            <Link href={contactHref} className="iki-btn-primary">
               Get in touch <i className="bi bi-arrow-right ms-1"></i>
-            </a>
+            </Link>
           </div>
         </div>
       </section>
@@ -801,7 +900,7 @@ export default function ProjectsPage() {
       {selected && (
         <div
           className="iki-project-modal-backdrop"
-          onClick={() => setSelected(null)}
+          onClick={closeModal}
           role="dialog"
           aria-modal="true"
           aria-labelledby="iki-project-modal-title"
@@ -813,7 +912,7 @@ export default function ProjectsPage() {
             <button
               type="button"
               className="iki-project-modal-close"
-              onClick={() => setSelected(null)}
+              onClick={closeModal}
               aria-label="Close project details"
               autoFocus
             >
@@ -1074,17 +1173,19 @@ export default function ProjectsPage() {
           margin-bottom: clamp(2rem, 4vw, 3rem);
         }
 
-        /* Featured cards */
+        /* Featured cards — smaller circles, centered */
         .iki-projects-featured-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
           gap: var(--gap);
         }
 
         .iki-project-featured-card {
+          flex: 0 1 260px;
           background: var(--card);
           border-radius: var(--radius);
-          padding: 1.75rem 1.5rem;
+          padding: 1.25rem 1.1rem 1.5rem;
           border: 1px solid #cbd5e1;
           box-shadow: 0 12px 30px -16px rgba(0, 59, 122, 0.28);
           cursor: pointer;
@@ -1094,7 +1195,7 @@ export default function ProjectsPage() {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 1.1rem;
+          gap: 0.9rem;
           transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
@@ -1104,12 +1205,12 @@ export default function ProjectsPage() {
         }
 
         .iki-project-circle-wrap {
-          width: 170px;
-          height: 170px;
+          width: 130px;
+          height: 130px;
           border-radius: 50%;
-          padding: 6px;
+          padding: 5px;
           background: linear-gradient(135deg, #003b7a, #0072ce);
-          box-shadow: 0 12px 26px -10px rgba(0, 59, 122, 0.45);
+          box-shadow: 0 10px 22px -10px rgba(0, 59, 122, 0.45);
         }
 
         .iki-project-circle {
@@ -1121,7 +1222,7 @@ export default function ProjectsPage() {
           display: flex;
           align-items: center;
           justify-content: center;
-          border: 4px solid #ffffff;
+          border: 3px solid #ffffff;
         }
 
         .iki-project-circle img {
@@ -1140,7 +1241,7 @@ export default function ProjectsPage() {
           background: linear-gradient(135deg, #003b7a, #0072ce);
           color: #ffffff;
           font-weight: 800;
-          font-size: 1.75rem;
+          font-size: 1.5rem;
           letter-spacing: 0.04em;
         }
 
@@ -1154,7 +1255,7 @@ export default function ProjectsPage() {
         }
 
         .iki-project-featured-body h3 {
-          font-size: 1rem;
+          font-size: 0.95rem;
           font-weight: 700;
           color: var(--brand-navy);
           margin: 0;
@@ -1162,12 +1263,14 @@ export default function ProjectsPage() {
         }
 
         .iki-project-funder {
-          font-size: 0.8rem;
+          font-size: 0.78rem;
           color: var(--muted);
           margin: 0;
           display: inline-flex;
           align-items: center;
           gap: 0.35rem;
+          flex-wrap: wrap;
+          justify-content: center;
         }
 
         .iki-project-link {
@@ -1175,7 +1278,7 @@ export default function ProjectsPage() {
           align-items: center;
           gap: 0.35rem;
           margin-top: 0.35rem;
-          font-size: 0.78rem;
+          font-size: 0.76rem;
           font-weight: 700;
           color: var(--brand-blue);
         }
@@ -1288,15 +1391,18 @@ export default function ProjectsPage() {
           margin: 0 0 1rem;
         }
 
-        /* Circular project tile grid matching screenshot overlay style */
+        /* All projects — centered flex grid, smaller circles */
         .iki-projects-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: clamp(1.5rem, 3vw, 2.5rem);
-          align-items: start;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: clamp(1.75rem, 3.5vw, 2.75rem);
+          align-items: flex-start;
         }
 
         .iki-project-tile {
+          flex: 0 0 240px;
+          max-width: 240px;
           background: transparent;
           border: none;
           padding: 0;
@@ -1307,25 +1413,24 @@ export default function ProjectsPage() {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 1rem;
+          gap: 0.85rem;
           text-align: center;
         }
 
         .iki-project-tile-circle {
           position: relative;
-          width: 100%;
-          max-width: 280px;
-          aspect-ratio: 1 / 1;
+          width: 200px;
+          height: 200px;
           border-radius: 50%;
           overflow: hidden;
           background: #f1f5f9;
-          box-shadow: 0 18px 36px -16px rgba(0, 59, 122, 0.35);
+          box-shadow: 0 14px 30px -14px rgba(0, 59, 122, 0.35);
           transition: transform 0.25s ease, box-shadow 0.25s ease;
         }
 
         .iki-project-tile:hover .iki-project-tile-circle {
           transform: translateY(-5px) scale(1.02);
-          box-shadow: 0 26px 48px -16px rgba(0, 59, 122, 0.48);
+          box-shadow: 0 22px 42px -14px rgba(0, 59, 122, 0.48);
         }
 
         .iki-project-tile-circle img {
@@ -1340,18 +1445,14 @@ export default function ProjectsPage() {
           transform: scale(1.06);
         }
 
-        /* Hover overlay similar to screenshots */
+        /* Hover overlay — actions only, no title */
         .iki-project-tile-overlay {
           position: absolute;
           inset: 0;
           display: flex;
-          flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 0.85rem;
-          padding: 1.5rem;
-          background: rgba(47, 79, 79, 0.78);
-          color: #ffffff;
+          background: rgba(0, 30, 60, 0.42);
           opacity: 0;
           transition: opacity 0.25s ease;
         }
@@ -1361,27 +1462,17 @@ export default function ProjectsPage() {
           opacity: 1;
         }
 
-        .iki-project-tile-title {
-          font-size: 0.95rem;
-          font-weight: 700;
-          line-height: 1.4;
-          display: -webkit-box;
-          -webkit-line-clamp: 5;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-
         .iki-project-tile-actions {
           display: flex;
           gap: 0.5rem;
         }
 
         .iki-project-eye-btn {
-          width: 36px;
-          height: 36px;
+          width: 38px;
+          height: 38px;
           border-radius: 50%;
-          background: rgba(255, 255, 255, 0.92);
-          color: #1b7f3a;
+          background: rgba(255, 255, 255, 0.94);
+          color: #003b7a;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -1389,6 +1480,25 @@ export default function ProjectsPage() {
           box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
         }
 
+        /* Title row — always visible BELOW the picture */
+        .iki-project-tile-title {
+          font-size: 0.86rem;
+          font-weight: 700;
+          color: var(--brand-navy);
+          line-height: 1.4;
+          padding: 0 0.25rem;
+          display: -webkit-box;
+          -webkit-line-clamp: 3;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          transition: color 0.15s ease;
+        }
+
+        .iki-project-tile:hover .iki-project-tile-title {
+          color: var(--brand-blue);
+        }
+
+        /* Meta row */
         .iki-project-tile-meta {
           display: flex;
           flex-direction: column;
@@ -1398,10 +1508,10 @@ export default function ProjectsPage() {
         }
 
         .iki-project-tile-funder {
-          font-size: 0.78rem;
+          font-size: 0.76rem;
           color: var(--muted);
           display: -webkit-box;
-          -webkit-line-clamp: 1;
+          -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
           overflow: hidden;
         }
@@ -1453,7 +1563,6 @@ export default function ProjectsPage() {
           opacity: 0.55;
         }
 
-        .iki-project-tile-circle.iki-project-skel-circle,
         .iki-project-skel .iki-project-tile-circle {
           background: #e2e8f0;
         }
@@ -1525,12 +1634,6 @@ export default function ProjectsPage() {
           line-height: 1;
         }
 
-        .iki-projects-cta-icon i::before {
-          display: block;
-          line-height: 1;
-          vertical-align: 0;
-        }
-
         .iki-projects-cta-copy {
           min-width: 0;
         }
@@ -1551,29 +1654,31 @@ export default function ProjectsPage() {
           line-height: 1.45;
         }
 
-        .iki-btn-outline {
+        /* Solid primary CTA — matches the index page button */
+        .iki-btn-primary {
           display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 0.4rem;
-          padding: 0.68rem 1.3rem;
+          padding: 0.72rem 1.4rem;
           border-radius: 999px;
           border: 1.5px solid #ffffff;
-          background: #ffffff;
-          color: #003b7a;
-          font-size: 0.85rem;
+          background: linear-gradient(135deg, #e31e24, #b3121b);
+          color: #ffffff;
+          font-size: 0.86rem;
           font-weight: 700;
           cursor: pointer;
-          transition: background 0.15s ease, transform 0.15s ease;
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
           font-family: inherit;
           white-space: nowrap;
           text-decoration: none;
+          box-shadow: 0 14px 28px -14px rgba(0, 0, 0, 0.55);
         }
 
-        .iki-btn-outline:hover {
-          background: #eaf2fb;
+        .iki-btn-primary:hover {
           transform: translateY(-1px);
-          color: #003b7a;
+          color: #ffffff;
+          box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.65);
         }
 
         /* Modal */
@@ -1591,12 +1696,8 @@ export default function ProjectsPage() {
         }
 
         @keyframes iki-project-fade-in {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
+          from { opacity: 0; }
+          to { opacity: 1; }
         }
 
         @keyframes iki-project-pop-in {
@@ -1674,9 +1775,9 @@ export default function ProjectsPage() {
         }
 
         .iki-project-modal-thumb {
-          width: 110px;
-          height: 110px;
-          flex: 0 0 110px;
+          width: 100px;
+          height: 100px;
+          flex: 0 0 100px;
           border-radius: 50%;
           overflow: hidden;
           background: #f1f5f9;
@@ -1816,9 +1917,16 @@ export default function ProjectsPage() {
           text-align-last: left;
         }
 
-        @media (max-width: 992px) {
-          .iki-projects-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        /* ---------- responsive ---------- */
+        @media (max-width: 768px) {
+          .iki-project-tile {
+            flex: 0 0 220px;
+            max-width: 220px;
+          }
+
+          .iki-project-tile-circle {
+            width: 180px;
+            height: 180px;
           }
         }
 
@@ -1836,7 +1944,22 @@ export default function ProjectsPage() {
           }
 
           .iki-projects-grid {
-            grid-template-columns: 1fr;
+            gap: 1.5rem;
+          }
+
+          .iki-project-tile {
+            flex: 0 0 100%;
+            max-width: 300px;
+          }
+
+          .iki-project-tile-circle {
+            width: 200px;
+            height: 200px;
+          }
+
+          .iki-project-featured-card {
+            flex: 1 1 100%;
+            max-width: 320px;
           }
 
           .iki-projects-cta {
@@ -1844,7 +1967,7 @@ export default function ProjectsPage() {
             align-items: stretch;
           }
 
-          .iki-projects-cta .iki-btn-outline {
+          .iki-projects-cta .iki-btn-primary {
             width: 100%;
           }
 

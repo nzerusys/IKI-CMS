@@ -15,13 +15,20 @@ from urllib.parse import urlparse
 
 # ------------------------------------------------------------
 # Load backend/.env BEFORE any os.environ.get() call below.
+#
+# `override=True` means values in .env ALWAYS win over anything
+# already exported in the shell. That's what we want for a dev
+# setup where .env is the single source of truth — otherwise a
+# stale `export EMAIL_BACKEND=console` in your terminal would
+# silently override the .env value and you'd get "no mail sent"
+# with no error.
 # ------------------------------------------------------------
 try:
     from dotenv import load_dotenv
 
     _ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
     if _ENV_FILE.exists():
-        load_dotenv(_ENV_FILE)
+        load_dotenv(_ENV_FILE, override=True)
 except ImportError:
     # python-dotenv not installed — rely on real environment variables.
     pass
@@ -232,10 +239,23 @@ PASSWORD_RESET_TIMEOUT = int(
 # ============================================================
 # EMAIL CONFIGURATION  (read from backend/.env)
 # ============================================================
+#
+# Env-var precedence for the backend:
+#   1. EMAIL_BACKEND          (Laravel-style — what .env uses)
+#   2. DJANGO_EMAIL_BACKEND   (legacy / prefixed — kept for compat)
+#   3. django.core.mail.backends.smtp.EmailBackend  (safe default)
+#
+# NOTE the fallback is SMTP, NOT console. If someone forgets to set
+# EMAIL_BACKEND in a production .env, real mail is attempted and any
+# SMTP error is raised — instead of silently "succeeding" while
+# writing nothing. Use console explicitly when you want that:
+#     EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+# ============================================================
 
-EMAIL_BACKEND = os.environ.get(
-    "DJANGO_EMAIL_BACKEND",
-    "django.core.mail.backends.console.EmailBackend",
+EMAIL_BACKEND = (
+    os.environ.get("EMAIL_BACKEND")
+    or os.environ.get("DJANGO_EMAIL_BACKEND")
+    or "django.core.mail.backends.smtp.EmailBackend"
 )
 
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")

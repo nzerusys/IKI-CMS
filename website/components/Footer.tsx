@@ -1,7 +1,11 @@
+"use client";
+
+import { useState } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import Year from "@/components/Year";
 
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const DIRECTIONS_URL = "https://maps.app.goo.gl/zXRByU7UAFkc1rjb7";
 
 const EXPLORE_LINKS: { href: string; label: string }[] = [
@@ -22,117 +26,282 @@ const MEDIA_LINKS: { href: string; label: string }[] = [
   { href: "/careers", label: "Careers" },
 ];
 
+type SubscribeStatus = "idle" | "loading" | "success" | "error";
+
 /* Static CSS — no backticks or ${} inside, safe for dangerouslySetInnerHTML */
 const FOOTER_CSS = `
 .footer-iki {
+  /* Palette taken from the IKI logo */
+  --iki-navy: #07182E;
+  --iki-navy-2: #0A2444;
+  --iki-navy-3: #0D2E55;
+  --iki-blue: #1E7AD1;
+  --iki-sky: #6FC3F0;
   --iki-red: #E31E24;
   --iki-red-dark: #B3121B;
-  --iki-blue: #1B6CB5;
   --iki-green: #7AC143;
-  --iki-navy: #0A2239;
+
   position: relative;
   overflow: hidden;
-  color: #c7d2e0;
+  color: #c3d3e5;
   font-size: 0.92rem;
   background:
-    radial-gradient(900px 420px at 88% -10%, rgba(27, 108, 181, 0.22), transparent 60%),
-    radial-gradient(720px 320px at 0% 110%, rgba(122, 193, 67, 0.1), transparent 60%),
-    radial-gradient(520px 260px at 100% 100%, rgba(227, 30, 36, 0.12), transparent 65%),
-    linear-gradient(160deg, #081c31 0%, #0a2239 55%, #0c2a46 100%);
-  padding: clamp(2.75rem, 5vw, 4rem) 0 0;
+    radial-gradient(760px 380px at 92% -10%, rgba(30, 122, 209, 0.22), transparent 62%),
+    radial-gradient(620px 300px at 0% 112%, rgba(122, 193, 67, 0.12), transparent 62%),
+    radial-gradient(460px 240px at 100% 105%, rgba(227, 30, 36, 0.14), transparent 64%),
+    linear-gradient(155deg, #06172B 0%, #0A2444 52%, #0C2B51 100%);
+  padding: clamp(2.5rem, 4.5vw, 3.5rem) 0 0;
+  color-scheme: dark;
 }
+.footer-iki *,
+.footer-iki *::before,
+.footer-iki *::after { box-sizing: border-box; }
 .footer-iki::before {
   content: "";
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--iki-red), var(--iki-blue), var(--iki-green));
-}
-.footer-iki-inner {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 0 1.25rem;
+  background: linear-gradient(90deg, var(--iki-red), var(--iki-blue) 50%, var(--iki-green));
 }
 .footer-iki a { color: inherit; text-decoration: none; }
 
-.footer-cta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem 1.5rem;
-  padding: 1.15rem 1.5rem;
-  margin-bottom: clamp(2rem, 4vw, 3rem);
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(227, 30, 36, 0.95) 0%, rgba(179, 18, 27, 0.95) 100%);
-  box-shadow: 0 20px 44px -20px rgba(227, 30, 36, 0.55);
-  color: #ffffff;
+/* ---- Same container as .iki-container on every page ---- */
+.footer-iki-inner {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 0.75rem;
 }
-.footer-cta-text h3 {
-  margin: 0 0 0.2rem;
-  font-size: 1.05rem;
+@media (min-width: 576px)  { .footer-iki-inner { max-width: 540px; } }
+@media (min-width: 768px)  { .footer-iki-inner { max-width: 720px; } }
+@media (min-width: 992px)  { .footer-iki-inner { max-width: 960px; } }
+@media (min-width: 1200px) { .footer-iki-inner { max-width: 1140px; } }
+@media (min-width: 1400px) { .footer-iki-inner { max-width: 1320px; } }
+
+/* ---------- Main grid: wider subscribe left, links right ---------- */
+.footer-main {
+  display: grid;
+  grid-template-columns: 1.65fr 0.8fr 0.95fr 1.25fr;
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: start;
+  /* Tighter bottom so the link columns sit right above the copyright line */
+  padding-bottom: clamp(1.1rem, 1.8vw, 1.5rem);
+}
+
+/* ---------- Newsletter card — same navy family as the footer ---------- */
+.footer-newsletter {
+  position: relative;
+  overflow: hidden;
+  padding: 1.1rem 1.15rem 1.15rem;
+  border-radius: 14px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 14px 32px -22px rgba(0, 0, 0, 0.75);
+  color: #dbe7f5;
+}
+.footer-newsletter::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--iki-red), var(--iki-blue), var(--iki-green));
+  opacity: 0.9;
+}
+.footer-newsletter-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--iki-sky);
+}
+.footer-newsletter-eyebrow::before {
+  content: "";
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--iki-green);
+}
+.footer-newsletter h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.01em;
+  line-height: 1.25;
   color: #ffffff;
 }
-.footer-cta-text p {
-  margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.5;
-  color: rgba(255, 255, 255, 0.88);
+.footer-newsletter p {
+  margin: 0 0 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: #9fb6cf;
 }
-.footer-cta-btn {
+
+.footer-newsletter-form { width: 100%; }
+
+/* Pill keeps its dark navy fill in every state */
+.footer-newsletter-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: #06172B;
+  border: 1px solid rgba(111, 195, 240, 0.28);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.footer-newsletter-pill:focus-within {
+  background: #06172B;
+  border-color: var(--iki-sky);
+  box-shadow: 0 0 0 3px rgba(111, 195, 240, 0.15);
+}
+.footer-newsletter-pill > i {
+  color: var(--iki-sky);
+  font-size: 0.9rem;
+  margin-left: 0.7rem;
+  flex-shrink: 0;
+}
+
+/* Input: transparent, light text, no white flash on focus / autofill */
+.footer-newsletter-pill input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 2.45rem;
+  padding: 0 0.35rem;
+  border: none;
+  outline: none;
+  background: transparent !important;
+  background-color: transparent !important;
+  font-size: 0.85rem;
+  color: #eaf2fb !important;
+  -webkit-text-fill-color: #eaf2fb !important;
+  caret-color: #6FC3F0;
+  color-scheme: dark;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.footer-newsletter-pill input:focus,
+.footer-newsletter-pill input:active,
+.footer-newsletter-pill input:valid {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #eaf2fb !important;
+  -webkit-text-fill-color: #eaf2fb !important;
+  box-shadow: none !important;
+}
+.footer-newsletter-pill input::placeholder {
+  color: #7089a3;
+  opacity: 1;
+}
+.footer-newsletter-pill input:disabled { opacity: 0.65; }
+
+/* Kill Chrome/Edge/Safari autofill white background */
+.footer-newsletter-pill input:-webkit-autofill,
+.footer-newsletter-pill input:-webkit-autofill:hover,
+.footer-newsletter-pill input:-webkit-autofill:focus,
+.footer-newsletter-pill input:-webkit-autofill:active {
+  -webkit-text-fill-color: #eaf2fb !important;
+  -webkit-box-shadow: 0 0 0 1000px #06172B inset !important;
+  box-shadow: 0 0 0 1000px #06172B inset !important;
+  caret-color: #6FC3F0;
+  transition: background-color 9999s ease-out 0s;
+}
+.footer-newsletter-pill input:-moz-autofill {
+  filter: none;
+  color: #eaf2fb !important;
+  background-color: transparent !important;
+}
+
+/* Plane button — compact icon-only so the email field stays long */
+.footer-newsletter-pill button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.45rem;
+  height: 2.45rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--iki-blue), #0E5AA7);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.footer-newsletter-pill button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px -10px rgba(30, 122, 209, 0.85);
+}
+.footer-newsletter-pill button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.footer-plane {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+.footer-plane i {
+  font-size: 1rem;
+  display: block;
+}
+
+/* Plane takes off / wiggles while sending */
+.footer-newsletter-pill button.is-sending .footer-plane {
+  animation: footerPlaneFly 0.95s ease-in-out infinite;
+}
+@keyframes footerPlaneFly {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  20%  { transform: translate(2px, -3px) rotate(10deg); }
+  45%  { transform: translate(6px, -5px) rotate(-6deg); }
+  70%  { transform: translate(3px, -2px) rotate(8deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+.footer-newsletter-msg {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.65rem 1.3rem;
+  margin: 0.55rem 0 0;
+  padding: 0.35rem 0.7rem;
   border-radius: 999px;
-  background: #ffffff;
-  color: var(--iki-red-dark) !important;
-  font-size: 0.85rem;
-  font-weight: 700;
-  white-space: nowrap;
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.35);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
-.footer-cta-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.4);
+.footer-newsletter-msg.success {
+  background: rgba(122, 193, 67, 0.16);
+  color: #b9e691;
+  border: 1px solid rgba(122, 193, 67, 0.35);
+}
+.footer-newsletter-msg.error {
+  background: rgba(227, 30, 36, 0.16);
+  color: #ffb4b7;
+  border: 1px solid rgba(227, 30, 36, 0.38);
 }
 
-.footer-grid {
-  display: grid;
-  grid-template-columns: 1.7fr 0.9fr 1fr 1.35fr;
-  gap: clamp(1.75rem, 3.5vw, 3.25rem);
-  padding-bottom: clamp(2rem, 4vw, 3rem);
+.footer-social-row {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
 }
-.footer-logo-chip {
-  display: inline-flex;
-  align-items: center;
-  background: #ffffff;
-  padding: 7px 12px;
-  border-radius: 14px;
-  box-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.5);
-  margin-bottom: 1.1rem;
-}
-.footer-brand-desc {
-  margin: 0 0 1.25rem;
-  max-width: 40ch;
-  font-size: 0.88rem;
-  line-height: 1.75;
-  color: #9fb3c8;
-}
-.footer-social-row { display: flex; gap: 0.55rem; }
 .footer-social-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #e2e8f0 !important;
-  font-size: 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #d5e2f0 !important;
+  font-size: 0.8rem;
   transition: background 0.15s ease, border-color 0.15s ease,
     transform 0.15s ease, color 0.15s ease;
 }
@@ -143,12 +312,13 @@ const FOOTER_CSS = `
   transform: translateY(-2px);
 }
 
+/* ---------- Link columns ---------- */
 .footer-heading {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  margin: 0 0 1.1rem;
-  font-size: 0.76rem;
+  gap: 0.5rem;
+  margin: 0 0 0.95rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -156,10 +326,10 @@ const FOOTER_CSS = `
 }
 .footer-heading::before {
   content: "";
-  width: 18px;
+  width: 16px;
   height: 3px;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--iki-red), #ff5a60);
+  background: linear-gradient(90deg, var(--iki-red), var(--iki-blue));
   flex-shrink: 0;
 }
 .footer-links {
@@ -168,13 +338,13 @@ const FOOTER_CSS = `
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 .footer-links a {
   position: relative;
   display: inline-block;
-  font-size: 0.88rem;
-  color: #a9b8c9;
+  font-size: 0.86rem;
+  color: #a7b9cd;
   transition: color 0.18s ease, padding-left 0.18s ease;
 }
 .footer-links a::before {
@@ -183,122 +353,212 @@ const FOOTER_CSS = `
   left: 0; top: 50%;
   width: 0; height: 2px;
   border-radius: 2px;
-  background: var(--iki-red);
+  background: var(--iki-green);
   transform: translateY(-50%);
   transition: width 0.18s ease;
 }
-.footer-links a:hover { color: #ffffff; padding-left: 13px; }
-.footer-links a:hover::before { width: 8px; }
+.footer-links a:hover { color: #ffffff; padding-left: 12px; }
+.footer-links a:hover::before { width: 7px; }
 
 .footer-contact-row {
   display: flex;
   align-items: flex-start;
-  gap: 0.7rem;
-  margin-bottom: 0.9rem;
-  font-size: 0.88rem;
-  line-height: 1.65;
-  color: #a9b8c9;
+  gap: 0.65rem;
+  margin-bottom: 0.8rem;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: #a7b9cd;
 }
 .footer-contact-row i {
-  color: var(--iki-red);
-  font-size: 0.9rem;
-  margin-top: 0.18rem;
+  color: var(--iki-sky);
+  font-size: 0.86rem;
+  margin-top: 0.2rem;
   flex-shrink: 0;
 }
-.footer-contact-row a { color: #c7d2e0; transition: color 0.15s ease; }
+.footer-contact-row a { color: #cfdcea; transition: color 0.15s ease; }
 .footer-contact-row a:hover { color: #ffffff; }
 
 .footer-directions {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.5rem 1rem;
+  margin-top: 0.15rem;
+  padding: 0.45rem 0.9rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  font-size: 0.8rem;
+  border: 1px solid rgba(111, 195, 240, 0.35);
+  background: rgba(30, 122, 209, 0.12);
+  font-size: 0.76rem;
   font-weight: 600;
   color: #ffffff !important;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .footer-directions:hover {
-  background: rgba(227, 30, 36, 0.18);
-  border-color: var(--iki-red);
+  background: rgba(30, 122, 209, 0.28);
+  border-color: var(--iki-sky);
 }
 .footer-directions i { color: var(--iki-green); }
 
+/* ---------- Bottom bar — sits snug under the links ---------- */
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem 1.25rem;
-  padding: 1.1rem 0 1.4rem;
+  gap: 0.55rem 1.25rem;
+  padding: 0.95rem 0 1.25rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 0.8rem;
-  color: #7f92a6;
+  font-size: 0.78rem;
+  color: #7b91a8;
 }
 .footer-credit a {
-  color: #c7d2e0;
+  color: #c3d3e5;
   font-weight: 600;
   transition: color 0.15s ease;
 }
-.footer-credit a:hover { color: var(--iki-red); }
+.footer-credit a:hover { color: var(--iki-sky); }
 
-@media (max-width: 992px) {
-  .footer-grid { grid-template-columns: 1fr 1fr; }
-  .footer-brand { grid-column: 1 / -1; }
+/* ---------- Responsive ---------- */
+@media (max-width: 1199px) {
+  .footer-main { grid-template-columns: 1fr 1fr; }
+  .footer-newsletter { grid-column: 1 / -1; }
+  .footer-office { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
-  .footer-grid { grid-template-columns: 1fr; }
-  .footer-brand { grid-column: auto; }
-  .footer-cta { flex-direction: column; align-items: stretch; }
-  .footer-cta-btn { justify-content: center; width: 100%; }
+  .footer-main { grid-template-columns: 1fr; }
+  .footer-newsletter,
+  .footer-office { grid-column: auto; }
+  .footer-newsletter-pill input { font-size: 0.84rem; }
   .footer-bottom { flex-direction: column; text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-newsletter-pill button.is-sending .footer-plane {
+    animation: none;
+  }
 }
 `;
 
 export default function Footer() {
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState<SubscribeStatus>("idle");
+  const [message, setMessage] = useState("");
+
+  const isSending = status === "loading";
+
+  async function handleSubscribe(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = email.trim().toLowerCase();
+
+    if (!trimmed) {
+      setStatus("error");
+      setMessage("Please enter your email address.");
+      return;
+    }
+
+    setStatus("loading");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/public/newsletter-subscribe/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ email: trimmed }),
+        }
+      );
+
+      const data: unknown = await response.json().catch(() => ({}));
+      const detail =
+        data &&
+        typeof data === "object" &&
+        "detail" in data &&
+        typeof (data as { detail?: unknown }).detail === "string"
+          ? (data as { detail: string }).detail
+          : "";
+
+      if (!response.ok) {
+        throw new Error(detail || "Could not subscribe. Please try again.");
+      }
+
+      setStatus("success");
+      setMessage(detail || "Thank you for subscribing!");
+      setEmail("");
+    } catch (error) {
+      setStatus("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not subscribe. Please try again."
+      );
+    }
+  }
+
   return (
     <footer className="footer-iki">
       <div className="footer-iki-inner">
-        {/* CTA band */}
-        <div className="footer-cta">
-          <div className="footer-cta-text">
-            <h3>Ready to invest in knowledge?</h3>
-            <p>
-              Research, data, training or partnership — let&apos;s talk about
-              your next project.
-            </p>
-          </div>
-          <Link href="/contact" className="footer-cta-btn">
-            Start a Conversation
-            <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
-          </Link>
-        </div>
+        {/* Main grid: compact subscribe left, link columns right */}
+        <div className="footer-main">
+          {/* Newsletter card */}
+          <div className="footer-newsletter">
+            <span className="footer-newsletter-eyebrow">Newsletter</span>
+            <h3>Stay in the loop</h3>
+            <p>Research updates and field stories from Malawi.</p>
 
-        {/* Main grid */}
-        <div className="footer-grid">
-          <div className="footer-brand">
-            <Link
-              href="/"
-              className="footer-logo-chip"
-              aria-label="Invest in Knowledge — Home"
+            <form
+              className="footer-newsletter-form"
+              onSubmit={handleSubscribe}
+              noValidate
             >
-              <Image
-                src="/logo.jpg"
-                alt="Invest in Knowledge"
-                width={375}
-                height={120}
-                loading="lazy"
-                style={{ height: 40, width: "auto", display: "block" }}
-              />
-            </Link>
+              <div className="footer-newsletter-pill">
+                <i className="bi bi-envelope" aria-hidden="true" />
+                <input
+                  type="email"
+                  name="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="your.name@example.com"
+                  aria-label="Email address"
+                  autoComplete="email"
+                  disabled={isSending}
+                  required
+                />
+                <button
+                  type="submit"
+                  className={isSending ? "is-sending" : ""}
+                  disabled={isSending}
+                  aria-label={isSending ? "Sending subscription…" : "Subscribe"}
+                  title={isSending ? "Sending…" : "Subscribe"}
+                >
+                  <span className="footer-plane" aria-hidden="true">
+                    <i className="bi bi-send-fill" />
+                  </span>
+                </button>
+              </div>
 
-            <p className="footer-brand-desc">
-              A locally registered non-profit research organisation dedicated
-              to building the research capacity of young Malawians while
-              advancing integrated data collection and management solutions.
-            </p>
+              {message && (
+                <p
+                  className={`footer-newsletter-msg ${
+                    status === "error" ? "error" : "success"
+                  }`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <i
+                    className={`bi ${
+                      status === "error"
+                        ? "bi-exclamation-circle"
+                        : "bi-check-circle"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {message}
+                </p>
+              )}
+            </form>
 
             <div className="footer-social-row">
               <a href="#" className="footer-social-link" aria-label="Facebook">
@@ -313,6 +573,7 @@ export default function Footer() {
             </div>
           </div>
 
+          {/* Explore */}
           <div>
             <h4 className="footer-heading">Explore</h4>
             <ul className="footer-links">
@@ -324,6 +585,7 @@ export default function Footer() {
             </ul>
           </div>
 
+          {/* Media */}
           <div>
             <h4 className="footer-heading">Media &amp; More</h4>
             <ul className="footer-links">
@@ -335,7 +597,8 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div>
+          {/* Office */}
+          <div className="footer-office">
             <h4 className="footer-heading">Our Office</h4>
 
             <div className="footer-contact-row">

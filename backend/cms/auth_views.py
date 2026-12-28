@@ -5,7 +5,6 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import status
@@ -14,6 +13,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from .email_utils import send_html_email
 from .models import AdminUser
 
 logger = logging.getLogger(__name__)
@@ -100,9 +100,6 @@ def password_reset_request_view(request):
 
     Always returns 200 for a valid-looking request, whether or not the email
     exists, to avoid leaking which emails have accounts.
-
-    In development (default ConsoleEmailBackend), the reset link is printed
-    to the runserver terminal.
     """
     email = (request.data.get("email") or "").strip().lower()
 
@@ -139,23 +136,15 @@ def password_reset_request_view(request):
     )
 
     subject = "Reset your IKI-CMS password"
-    message = (
-        f"Hello {user.full_name or user.email},\n\n"
-        f"A password reset was requested for your IKI-CMS account.\n\n"
-        f"Open this link to choose a new password:\n\n{reset_url}\n\n"
-        f"The link expires in 1 hour. If you did not request this, "
-        f"you can safely ignore this email.\n\n"
-        f"— IKI-CMS"
-    )
 
     try:
-        send_mail(
+        send_html_email(
             subject=subject,
-            message=message,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
-            fail_silently=False,
+            template_name="password_reset.html",
+            to_email=user.email,
+            context={"reset_url": reset_url},
         )
+        logger.info("Password reset email sent for user id=%s", user.pk)
     except Exception:
         # Log on the server; never tell the client whether delivery worked.
         logger.exception(

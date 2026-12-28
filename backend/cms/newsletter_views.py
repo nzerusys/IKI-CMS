@@ -1,6 +1,8 @@
 import logging
 import os
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import FileResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -14,7 +16,8 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Newsletter
+from .email_utils import send_html_email
+from .models import Newsletter, NewsletterSubscriber
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +123,6 @@ def _apply_fields(n: Newsletter, data, *, partial: bool):
     if "is_published" in data:
         was = n.is_published
         n.is_published = _parse_bool(data.get("is_published"))
-        # First time going live with no explicit date → stamp today.
         if n.is_published and not was and not n.published_at:
             n.published_at = timezone.now().date()
 
@@ -261,7 +263,7 @@ def newsletter_download_view(request, pk):
 
 
 # ============================================================
-# Public endpoint
+# Public endpoints
 # ============================================================
 
 @api_view(["GET"])
@@ -269,3 +271,77 @@ def newsletter_download_view(request, pk):
 def newsletter_public_list_view(request):
     qs = Newsletter.objects.filter(is_published=True)
     return Response([_serialize(n) for n in qs])
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def newsletter_subscribe_view(request):
+    """
+    Public endpoint used by the website footer.
+
+    POST { "email": "someone@example.com" }
+
+    Returns:
+      201 → new subscriber created (welcome email sent)
+      200 → existing subscriber reactivated (welcome email sent)
+      200 → already subscribed, no change
+      400 → invalid / missing email
+    """
+    email = str(request.data.get("email") or "").strip().lower()
+
+    if not email:
+        return Response(
+            {"detail": "Please enter your email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response(
+            {"detail": "Please enter a valid email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    subscriber, created = NewsletterSubscriber.objects.get_or_create(
+        email=email,
+        defaults={"is_active": True},
+    )
+
+    reactivated = False
+    if not created and not subscriber.is_active:
+        subscriber.is_active = True
+        subscriber.save(update_fields=["is_active", "updated_at"])
+        reactivated = True
+
+    # Send a welcome email on new subscription or reactivation.
+    # Best effort — never fails the API call.
+    if created or reactivated:
+        try:
+            send_html_email(
+                subject="Welcome to the Invest in Knowledge newsletter",
+                template_name="newsletter_welcome.html",
+                to_email=subscriber.email,
+                context={
+                    "unsubscribe_token": str(subscriber.unsubscribe_token),
+                },
+            )
+        except Exception:
+            logger.exception(
+                "Failed to send welcome email to subscriber id=%s",
+                subscriber.pk,
+            )
+
+    return Response(
+        {
+            "detail": (
+                "Thank you for subscribing! You'll hear from us soon."
+                if created
+                else "You're already subscribed — thank you!"
+            ),
+            "email": subscriber.email,
+        },
+        status=(
+            status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        ),
+    )

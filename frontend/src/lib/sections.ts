@@ -123,10 +123,11 @@ export const SECTIONS: Section[] = [
     group: "organisation",
   },
   {
-    key: "charity",
-    label: "Charity Drive",
-    href: "/dashboard/charity",
-    description: "Charity activities and initiatives.",
+    key: "csr",
+    label: "CSR",
+    href: "/dashboard/csr",
+    description:
+      "Corporate social responsibility activities — education support, community drives, health outreach and more.",
     group: "organisation",
   },
 
@@ -137,5 +138,12 @@ export const SECTIONS: Section[] = [
     href: "/dashboard/contact",
     description:
       "Messages from the public contact form — read and reply.",
+  },
+  {
+    key: "queries",
+    label: "Anonymous Queries",
+    href: "/dashboard/queries",
+    description:
+      "Anonymous submissions from the public — feedback, concerns, suggestions. Review and resolve.",
   },
 ];

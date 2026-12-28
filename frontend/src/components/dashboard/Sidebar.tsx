@@ -107,7 +107,18 @@ const ICONS: Record<string, React.ReactNode> = {
       />
     </svg>
   ),
+  /* Legacy key — kept so the sidebar still works if sections.ts still uses "charity". */
   charity: (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
+      />
+    </svg>
+  ),
+  /* New key — used if sections.ts was renamed to "csr". Same icon. */
+  csr: (
     <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
       <path
         strokeLinecap="round"
@@ -121,6 +132,17 @@ const ICONS: Record<string, React.ReactNode> = {
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16v12H4zM4 6l8 6 8-6" />
     </svg>
   ),
+  /* NEW — anonymous queries: shield with text lines. */
+  queries: (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 3 4 6v6c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V6l-8-3z"
+      />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 11h6M9 14h4" />
+    </svg>
+  ),
 };
 
 export default function Sidebar({
@@ -131,30 +153,13 @@ export default function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
 
-  // Which group is currently open. Accordion behaviour — only ONE at a
-  // time. Initialised to the single group marked `defaultExpanded: true`
-  // (Content), so every page load / refresh starts with Content open and
-  // the rest collapsed. No localStorage persistence — a refresh always
-  // resets to defaults.
   const [openGroup, setOpenGroup] = useState<string | null>(() => {
     const def = GROUPS.find((g) => g.defaultExpanded);
     return def?.key ?? null;
   });
 
-  // Track the last pathname so the auto-expand effect only fires on real
-  // navigation — not on the initial mount. That way refresh stays at the
-  // default (Content open) even if you refresh on a route in another group.
   const lastPathnameRef = useRef<string>(pathname);
 
-  // Auto-expand the group containing the active route when the user
-  // navigates to a route outside the currently-open group (e.g. via the
-  // browser's back button or URL bar). Since only one group can be open
-  // at a time, this also collapses whatever was open before.
-  //
-  // setOpenGroup is called from a microtask callback — not synchronously
-  // in the effect body — to satisfy the "no synchronous setState in
-  // effect" lint rule. Behaviour is identical: the callback runs before
-  // the browser paints.
   useEffect(() => {
     if (lastPathnameRef.current === pathname) return;
     lastPathnameRef.current = pathname;
@@ -170,7 +175,6 @@ export default function Sidebar({
     }
   }, [pathname]);
 
-  // Build the tree: alternate standalone items and grouped blocks.
   const tree = useMemo(() => {
     const result: Array<
       | { type: "standalone"; item: Section }
@@ -195,8 +199,6 @@ export default function Sidebar({
     return result;
   }, []);
 
-  // Accordion: open the clicked group and collapse the previous one.
-  // Clicking the already-open group collapses it (allow all-collapsed).
   function toggleGroup(key: string) {
     setOpenGroup((prev) => (prev === key ? null : key));
   }
@@ -241,14 +243,10 @@ export default function Sidebar({
     );
   }
 
-  // Show group headers on mobile (drawer is full-width) or on desktop
-  // when the sidebar is expanded. Hide group headers in desktop
-  // icon-only mode and show a flat icon list instead.
   const showGroups = mobileOpen || !collapsed;
 
   return (
     <>
-      {/* Mobile backdrop */}
       {mobileOpen && (
         <div
           aria-hidden="true"
@@ -267,7 +265,6 @@ export default function Sidebar({
           ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
         `}
       >
-        {/* Header / logo */}
         <div
           className={`flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 dark:border-slate-800 ${
             collapsed ? "lg:justify-center lg:px-2" : "px-3"
@@ -288,7 +285,6 @@ export default function Sidebar({
             />
           </div>
 
-          {/* Collapse button — desktop only */}
           <button
             onClick={onToggleCollapse}
             className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:flex"
@@ -305,7 +301,6 @@ export default function Sidebar({
             )}
           </button>
 
-          {/* Close button — mobile only */}
           <button
             onClick={onCloseMobile}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:hidden"
@@ -317,7 +312,6 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           {showGroups ? (
             <ul className="space-y-2">
@@ -335,10 +329,7 @@ export default function Sidebar({
                 const isOpen = openGroup === entry.key;
 
                 return (
-                  <li
-                    key={`g-${entry.key}`}
-                    className={idx > 0 ? "pt-2" : ""}
-                  >
+                  <li key={`g-${entry.key}`} className={idx > 0 ? "pt-2" : ""}>
                     <button
                       type="button"
                       onClick={() => toggleGroup(entry.key)}
@@ -380,14 +371,10 @@ export default function Sidebar({
               })}
             </ul>
           ) : (
-            /* Icon-only mode: flat list, no group headers */
-            <ul className="space-y-0.5">
-              {SECTIONS.map(renderItem)}
-            </ul>
+            <ul className="space-y-0.5">{SECTIONS.map(renderItem)}</ul>
           )}
         </nav>
 
-        {/* Footer */}
         <div
           className={`border-t border-slate-200 text-[10px] text-slate-400 dark:border-slate-800 dark:text-slate-500 ${
             collapsed ? "px-2 py-3 text-center" : "px-4 py-3"

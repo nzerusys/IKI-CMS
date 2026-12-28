@@ -102,18 +102,22 @@ const NAV_GROUPS: NavGroup[] = [
         desc: "Collaborators, funders & donors",
       },
       {
-        href: "/charity",
-        label: "Charity Activities",
+        href: "/csr",
+        label: "CSR",
         icon: "bi-heart",
-        desc: "Giving back to communities",
+        desc: "Corporate social responsibility",
+      },
+      {
+        href: "/queries",
+        label: "Anonymous Queries",
+        icon: "bi-incognito",
+        desc: "Submit feedback anonymously",
       },
     ],
   },
 ];
 
-/* Static CSS — no backticks or ${} inside, safe for dangerouslySetInnerHTML.
-   Colours come from the logo (red wordmark, blue globe, green accent).
-   Header inner mirrors Bootstrap .container so it aligns with page content. */
+/* Static CSS — no backticks or ${} inside, safe for dangerouslySetInnerHTML. */
 const NAVBAR_CSS = `
 .navbar-iki {
   --iki-red: #E31E24;
@@ -136,15 +140,9 @@ const NAVBAR_CSS = `
   box-shadow: 0 12px 30px -18px rgba(10, 34, 57, 0.35);
 }
 
-/* Push page content below the fixed header */
-body {
-  padding-top: 68px;
-}
-@media (max-width: 480px) {
-  body { padding-top: 60px; }
-}
+body { padding-top: 68px; }
+@media (max-width: 480px) { body { padding-top: 60px; } }
 
-/* Mirror Bootstrap .container so the header aligns with page content */
 .navbar-iki-inner {
   width: 100%;
   padding: 0 0.75rem;
@@ -160,7 +158,6 @@ body {
 @media (min-width: 1200px) { .navbar-iki-inner { max-width: 1140px; } }
 @media (min-width: 1400px) { .navbar-iki-inner { max-width: 1320px; } }
 
-/* ---------- Brand ---------- */
 .navbar-iki-brand {
   display: inline-flex;
   align-items: center;
@@ -169,17 +166,9 @@ body {
   line-height: 0;
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
-.navbar-iki-brand:hover {
-  transform: scale(1.02);
-  opacity: 0.92;
-}
-.navbar-iki-brand img {
-  height: 42px;
-  width: auto;
-  display: block;
-}
+.navbar-iki-brand:hover { transform: scale(1.02); opacity: 0.92; }
+.navbar-iki-brand img { height: 42px; width: auto; display: block; }
 
-/* ---------- Mobile toggle ---------- */
 .navbar-iki-toggle {
   display: none;
   flex-direction: column;
@@ -195,10 +184,7 @@ body {
   padding: 0;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
-.navbar-iki-toggle:hover {
-  background: #f8fafc;
-  border-color: rgba(10, 34, 57, 0.18);
-}
+.navbar-iki-toggle:hover { background: #f8fafc; border-color: rgba(10, 34, 57, 0.18); }
 .navbar-iki-toggle span {
   display: block;
   width: 20px;
@@ -211,7 +197,6 @@ body {
 .navbar-iki-toggle.open span:nth-child(2) { opacity: 0; }
 .navbar-iki-toggle.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 
-/* ---------- Menu ---------- */
 .navbar-iki-menu {
   display: flex;
   align-items: center;
@@ -245,28 +230,20 @@ body {
   font-family: inherit;
   line-height: 1.2;
 }
-.nav-link-iki:hover {
-  color: var(--iki-red);
-  background: rgba(227, 30, 36, 0.07);
-}
+.nav-link-iki:hover { color: var(--iki-red); background: rgba(227, 30, 36, 0.07); }
 .nav-link-iki.active {
   color: var(--iki-red);
   background: rgba(227, 30, 36, 0.09);
   font-weight: 700;
 }
 
-/* ---------- Dropdown ---------- */
 .navbar-iki-dropdown { position: relative; }
 .dropdown-toggle-iki {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
 }
-.dropdown-chevron {
-  width: 13px;
-  height: 13px;
-  transition: transform 0.2s ease;
-}
+.dropdown-chevron { width: 13px; height: 13px; transition: transform 0.2s ease; }
 .navbar-iki-dropdown.show .dropdown-chevron { transform: rotate(180deg); }
 
 .dropdown-menu-iki {
@@ -320,29 +297,11 @@ body {
   font-size: 1.1rem;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.dropdown-item-iki:hover .dropdown-icon {
-  background: var(--iki-red);
-  color: #ffffff;
-}
-.dropdown-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.dropdown-text strong {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--iki-navy);
-  line-height: 1.25;
-}
-.dropdown-text small {
-  font-size: 0.8rem;
-  color: var(--iki-muted);
-  line-height: 1.4;
-}
+.dropdown-item-iki:hover .dropdown-icon { background: var(--iki-red); color: #ffffff; }
+.dropdown-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dropdown-text strong { font-size: 0.95rem; font-weight: 700; color: var(--iki-navy); line-height: 1.25; }
+.dropdown-text small { font-size: 0.8rem; color: var(--iki-muted); line-height: 1.4; }
 
-/* ---------- CTA button ---------- */
 .btn-contact-iki {
   display: inline-flex;
   align-items: center;
@@ -365,14 +324,9 @@ body {
   box-shadow: 0 12px 26px -8px rgba(227, 30, 36, 0.65);
   color: #ffffff;
 }
-.btn-contact-iki svg {
-  width: 15px;
-  height: 15px;
-  transition: transform 0.2s ease;
-}
+.btn-contact-iki svg { width: 15px; height: 15px; transition: transform 0.2s ease; }
 .btn-contact-iki:hover svg { transform: translateX(2px); }
 
-/* ---------- Backdrop ---------- */
 .navbar-iki-backdrop {
   position: fixed;
   inset: 0;
@@ -390,7 +344,6 @@ body {
   transition: opacity 0.2s ease, visibility 0s linear 0s;
 }
 
-/* ---------- Responsive ---------- */
 @media (max-width: 1200px) {
   .nav-link-iki { padding: 0.5rem 0.65rem; font-size: 0.9rem; }
   .btn-contact-iki { padding: 0.55rem 1rem; font-size: 0.88rem; }
@@ -400,7 +353,6 @@ body {
 
 @media (max-width: 992px) {
   .navbar-iki-toggle { display: flex; }
-
   .navbar-iki-menu {
     position: fixed;
     top: 0; right: 0; bottom: 0;
@@ -419,22 +371,10 @@ body {
     z-index: 1040;
   }
   .navbar-iki-menu.show { transform: translateX(0); }
-
-  .navbar-iki-list {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.2rem;
-    width: 100%;
-  }
-  .nav-link-iki {
-    width: 100%;
-    padding: 0.9rem 1rem;
-    font-size: 1rem;
-    justify-content: space-between;
-  }
+  .navbar-iki-list { flex-direction: column; align-items: stretch; gap: 0.2rem; width: 100%; }
+  .nav-link-iki { width: 100%; padding: 0.9rem 1rem; font-size: 1rem; justify-content: space-between; }
   .navbar-iki-dropdown { width: 100%; }
   .dropdown-toggle-iki { width: 100%; }
-
   .dropdown-menu-iki {
     position: static;
     transform: none;
@@ -466,7 +406,6 @@ body {
   }
   .dropdown-text strong { font-size: 0.95rem; }
   .dropdown-text small { font-size: 0.8rem; }
-
   .btn-contact-iki {
     margin-top: 1rem;
     margin-left: 0;
@@ -488,7 +427,6 @@ export default function Navbar() {
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const pathname = usePathname();
 
-  /* Adjust state when the route changes — React-recommended pattern. */
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (prevPathname !== pathname) {
     setPrevPathname(pathname);
@@ -556,7 +494,6 @@ export default function Navbar() {
     <>
       <header className={`navbar-iki ${scrolled ? "scrolled" : ""}`}>
         <nav className="navbar-iki-inner" aria-label="Main navigation">
-          {/* Brand — logo sits bare on the white header */}
           <Link
             href="/"
             className="navbar-iki-brand"
@@ -598,9 +535,7 @@ export default function Navbar() {
               </li>
 
               {NAV_GROUPS.map((group) => {
-                const groupActive = group.children.some((c) =>
-                  isActive(c.href)
-                );
+                const groupActive = group.children.some((c) => isActive(c.href));
                 const isOpen = openDropdown === group.key;
                 return (
                   <li
@@ -646,10 +581,7 @@ export default function Navbar() {
                             onClick={close}
                           >
                             <span className="dropdown-icon">
-                              <i
-                                className={`bi ${item.icon}`}
-                                aria-hidden="true"
-                              />
+                              <i className={`bi ${item.icon}`} aria-hidden="true" />
                             </span>
                             <span className="dropdown-text">
                               <strong>{item.label}</strong>

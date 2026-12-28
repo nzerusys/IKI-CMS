@@ -21,6 +21,11 @@ from .contact_views import (
     contact_reply_view,
     contact_submit_view,
 )
+from .query_views import (
+    query_detail_view,
+    query_list_view,
+    query_public_submit_view,
+)
 from .publication_views import (
     publication_detail_view,
     publication_download_view,
@@ -47,8 +52,8 @@ from .newsletter_views import (
     newsletter_download_view,
     newsletter_list_create_view,
     newsletter_public_list_view,
+    newsletter_subscribe_view,
 )
-
 from .gallery_views import (
     gallery_detail_view,
     gallery_image_detail_view,
@@ -104,6 +109,13 @@ urlpatterns = [
     path("contact/messages/<int:pk>/", contact_detail_view, name="contact-detail"),
     path("contact/messages/<int:pk>/reply/", contact_reply_view, name="contact-reply"),
 
+    # Anonymous Queries — public submission (no auth, no CSRF)
+    path("public/queries/", query_public_submit_view, name="query-public-submit"),
+
+    # Anonymous Queries — dashboard (authenticated staff)
+    path("queries/", query_list_view, name="query-list"),
+    path("queries/<int:pk>/", query_detail_view, name="query-detail"),
+
     # Team
     path("team/", team_list_create_view, name="team-list-create"),
     path("team/<int:pk>/", team_detail_view, name="team-detail"),
@@ -125,7 +137,7 @@ urlpatterns = [
     path("research/<int:pk>/", research_detail_view, name="research-detail"),
     path("public/research/", research_public_list_view, name="research-public-list"),
 
-     # Partners & Collaborators
+    # Partners & Collaborators
     path("partners/", partner_list_create_view, name="partner-list-create"),
     path("partners/<int:pk>/", partner_detail_view, name="partner-detail"),
     path("public/partners/", partner_public_list_view, name="partner-public-list"),
@@ -135,16 +147,17 @@ urlpatterns = [
     path("newsletters/<int:pk>/", newsletter_detail_view, name="newsletter-detail"),
     path("newsletters/<int:pk>/download/", newsletter_download_view, name="newsletter-download"),
     path("public/newsletters/", newsletter_public_list_view, name="newsletter-public-list"),
+    path("public/newsletter-subscribe/", newsletter_subscribe_view, name="newsletter-subscribe"),
 
     # Photo Gallery
     path("galleries/", gallery_list_create_view, name="gallery-list-create"),
     path("galleries/reorder/", gallery_reorder_view, name="gallery-reorder"),
     path("galleries/<int:pk>/", gallery_detail_view, name="gallery-detail"),
-    path("galleries/<int:pk>/images/", gallery_images_upload_view, name="gallery-images-upload",),
-    path("galleries/<int:pk>/images/reorder/", gallery_images_reorder_view, name="gallery-images-reorder",),
-    path("gallery-images/<int:pk>/", gallery_image_detail_view, name="gallery-image-detail",),
-    path("public/galleries/", gallery_public_list_view,name="gallery-public-list",),
-    path("public/galleries/<int:pk>/", gallery_public_detail_view, name="gallery-public-detail",),
+    path("galleries/<int:pk>/images/", gallery_images_upload_view, name="gallery-images-upload"),
+    path("galleries/<int:pk>/images/reorder/", gallery_images_reorder_view, name="gallery-images-reorder"),
+    path("gallery-images/<int:pk>/", gallery_image_detail_view, name="gallery-image-detail"),
+    path("public/galleries/", gallery_public_list_view, name="gallery-public-list"),
+    path("public/galleries/<int:pk>/", gallery_public_detail_view, name="gallery-public-detail"),
 
     # News & Activities
     path("news/", news_list_create_view, name="news-list-create"),
