@@ -1,0 +1,71 @@
+{
+  "name": "IKI-CMS",
+
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+
+  "shutdownAction": "stopCompose",
+
+  "forwardPorts": [
+    8000,
+    3000
+  ],
+
+  "portsAttributes": {
+    "8000": {
+      "label": "Django Development Server",
+      "onAutoForward": "notify"
+    },
+    "3000": {
+      "label": "Frontend Development Server",
+      "onAutoForward": "notify"
+    }
+  },
+
+  "postCreateCommand": "bash -lc 'cd backend && pip install --retries 10 --timeout 120 -r requirements.txt'",
+
+  "postStartCommand": "bash .devcontainer/dev.sh",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "batisteo.vscode-django",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
+      ],
+
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.terminal.activateEnvironment": false,
+
+        "files.exclude": {
+          "**/__pycache__": true,
+          "**/node_modules": true,
+          "**/.next": true,
+          "**/staticfiles": true,
+          "**/media": true
+        },
+
+        "search.exclude": {
+          "**/__pycache__": true,
+          "**/node_modules": true,
+          "**/.next": true,
+          "**/staticfiles": true,
+          "**/media": true
+        },
+
+        "files.watcherExclude": {
+          "**/node_modules/**": true,
+          "**/.next/**": true,
+          "**/__pycache__/**": true,
+          "**/staticfiles/**": true,
+          "**/media/**": true
+        }
+      }
+    }
+  }
+}
