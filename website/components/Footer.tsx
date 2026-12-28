@@ -8,22 +8,31 @@ import Year from "@/components/Year";
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const DIRECTIONS_URL = "https://maps.app.goo.gl/zXRByU7UAFkc1rjb7";
 
+/* ------------------------------------------------------------------ */
+/* Footer link groups — grouped like the header nav                    */
+/* ------------------------------------------------------------------ */
+
 const EXPLORE_LINKS: { href: string; label: string }[] = [
   { href: "/", label: "Home" },
   { href: "/about", label: "About Us" },
   { href: "/team", label: "Our Team" },
+  { href: "/careers", label: "Careers" },
   { href: "/services", label: "Services" },
-  { href: "/research-projects", label: "Research & Projects" },
-  { href: "/publications", label: "Publications" },
 ];
 
-const MEDIA_LINKS: { href: string; label: string }[] = [
+const CONTENT_LINKS: { href: string; label: string }[] = [
+  { href: "/research-projects", label: "Research & Projects" },
+  { href: "/publications", label: "Publications" },
   { href: "/news-activities", label: "News & Activities" },
   { href: "/gallery", label: "Photo Gallery" },
   { href: "/newsletters", label: "Newsletters" },
-  { href: "/partners", label: "Partners & Collaborators" },
-  { href: "/charity", label: "Charity Activities" },
-  { href: "/careers", label: "Careers" },
+];
+
+const COMMUNITY_LINKS: { href: string; label: string }[] = [
+  { href: "/partners", label: "Partners" },
+  { href: "/csr", label: "CSR" },
+  { href: "/queries", label: "Anonymous Queries" },
+  { href: "/contact", label: "Contact Us" },
 ];
 
 type SubscribeStatus = "idle" | "loading" | "success" | "error";
@@ -31,7 +40,6 @@ type SubscribeStatus = "idle" | "loading" | "success" | "error";
 /* Static CSS — no backticks or ${} inside, safe for dangerouslySetInnerHTML */
 const FOOTER_CSS = `
 .footer-iki {
-  /* Palette taken from the IKI logo */
   --iki-navy: #07182E;
   --iki-navy-2: #0A2444;
   --iki-navy-3: #0D2E55;
@@ -65,7 +73,7 @@ const FOOTER_CSS = `
 }
 .footer-iki a { color: inherit; text-decoration: none; }
 
-/* ---- Same container as .iki-container on every page ---- */
+/* ---- Container matches .iki-container on every page ---- */
 .footer-iki-inner {
   width: 100%;
   margin: 0 auto;
@@ -77,17 +85,16 @@ const FOOTER_CSS = `
 @media (min-width: 1200px) { .footer-iki-inner { max-width: 1140px; } }
 @media (min-width: 1400px) { .footer-iki-inner { max-width: 1320px; } }
 
-/* ---------- Main grid: wider subscribe left, links right ---------- */
+/* ---------- Main grid — 5 columns on desktop ---------- */
 .footer-main {
   display: grid;
-  grid-template-columns: 1.65fr 0.8fr 0.95fr 1.25fr;
-  gap: clamp(1.5rem, 3vw, 2.75rem);
+  grid-template-columns: 1.6fr 0.8fr 0.95fr 0.95fr 1.25fr;
+  gap: clamp(1.25rem, 2.5vw, 2.25rem);
   align-items: start;
-  /* Tighter bottom so the link columns sit right above the copyright line */
   padding-bottom: clamp(1.1rem, 1.8vw, 1.5rem);
 }
 
-/* ---------- Newsletter card — same navy family as the footer ---------- */
+/* ---------- Newsletter card ---------- */
 .footer-newsletter {
   position: relative;
   overflow: hidden;
@@ -142,7 +149,6 @@ const FOOTER_CSS = `
 
 .footer-newsletter-form { width: 100%; }
 
-/* Pill keeps its dark navy fill in every state */
 .footer-newsletter-pill {
   display: flex;
   align-items: center;
@@ -165,7 +171,6 @@ const FOOTER_CSS = `
   flex-shrink: 0;
 }
 
-/* Input: transparent, light text, no white flash on focus / autofill */
 .footer-newsletter-pill input {
   flex: 1 1 auto;
   min-width: 0;
@@ -199,7 +204,6 @@ const FOOTER_CSS = `
 }
 .footer-newsletter-pill input:disabled { opacity: 0.65; }
 
-/* Kill Chrome/Edge/Safari autofill white background */
 .footer-newsletter-pill input:-webkit-autofill,
 .footer-newsletter-pill input:-webkit-autofill:hover,
 .footer-newsletter-pill input:-webkit-autofill:focus,
@@ -216,7 +220,6 @@ const FOOTER_CSS = `
   background-color: transparent !important;
 }
 
-/* Plane button — compact icon-only so the email field stays long */
 .footer-newsletter-pill button {
   display: inline-flex;
   align-items: center;
@@ -248,12 +251,8 @@ const FOOTER_CSS = `
   line-height: 1;
   transition: transform 0.2s ease;
 }
-.footer-plane i {
-  font-size: 1rem;
-  display: block;
-}
+.footer-plane i { font-size: 1rem; display: block; }
 
-/* Plane takes off / wiggles while sending */
 .footer-newsletter-pill button.is-sending .footer-plane {
   animation: footerPlaneFly 0.95s ease-in-out infinite;
 }
@@ -360,6 +359,7 @@ const FOOTER_CSS = `
 .footer-links a:hover { color: #ffffff; padding-left: 12px; }
 .footer-links a:hover::before { width: 7px; }
 
+/* ---------- Office column ---------- */
 .footer-contact-row {
   display: flex;
   align-items: flex-start;
@@ -398,7 +398,7 @@ const FOOTER_CSS = `
 }
 .footer-directions i { color: var(--iki-green); }
 
-/* ---------- Bottom bar — sits snug under the links ---------- */
+/* ---------- Bottom bar ---------- */
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
@@ -419,12 +419,26 @@ const FOOTER_CSS = `
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1199px) {
-  .footer-main { grid-template-columns: 1fr 1fr; }
+  .footer-main {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1.5rem;
+  }
   .footer-newsletter { grid-column: 1 / -1; }
   .footer-office { grid-column: 1 / -1; }
 }
-@media (max-width: 640px) {
-  .footer-main { grid-template-columns: 1fr; }
+
+@media (max-width: 767px) {
+  .footer-main {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+  }
+}
+
+@media (max-width: 575px) {
+  .footer-main {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
   .footer-newsletter,
   .footer-office { grid-column: auto; }
   .footer-newsletter-pill input { font-size: 0.84rem; }
@@ -500,7 +514,7 @@ export default function Footer() {
   return (
     <footer className="footer-iki">
       <div className="footer-iki-inner">
-        {/* Main grid: compact subscribe left, link columns right */}
+        {/* Main grid: newsletter + 3 link columns + office */}
         <div className="footer-main">
           {/* Newsletter card */}
           <div className="footer-newsletter">
@@ -567,9 +581,9 @@ export default function Footer() {
               <a href="#" className="footer-social-link" aria-label="LinkedIn">
                 <i className="bi bi-linkedin" aria-hidden="true" />
               </a>
-              <a href="#" className="footer-social-link" aria-label="Twitter / X">
+              {/* <a href="#" className="footer-social-link" aria-label="Twitter / X">
                 <i className="bi bi-twitter-x" aria-hidden="true" />
-              </a>
+              </a> */}
             </div>
           </div>
 
@@ -585,11 +599,23 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Media */}
+          {/* Content */}
           <div>
-            <h4 className="footer-heading">Media &amp; More</h4>
+            <h4 className="footer-heading">Content</h4>
             <ul className="footer-links">
-              {MEDIA_LINKS.map((link) => (
+              {CONTENT_LINKS.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href}>{link.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Community */}
+          <div>
+            <h4 className="footer-heading">Community</h4>
+            <ul className="footer-links">
+              {COMMUNITY_LINKS.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href}>{link.label}</Link>
                 </li>

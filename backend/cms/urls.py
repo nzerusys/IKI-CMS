@@ -53,6 +53,9 @@ from .newsletter_views import (
     newsletter_list_create_view,
     newsletter_public_list_view,
     newsletter_subscribe_view,
+    newsletter_subscriber_list_view,
+    newsletter_unsubscribe_request_view,
+    newsletter_unsubscribe_view,
 )
 from .gallery_views import (
     gallery_detail_view,
@@ -121,7 +124,7 @@ urlpatterns = [
     path("team/<int:pk>/", team_detail_view, name="team-detail"),
     path("public/team/", team_public_list_view, name="team-public-list"),
 
-    # Charity
+    # Charity / CSR
     path("charity/", charity_list_create_view, name="charity-list-create"),
     path("charity/<int:pk>/", charity_detail_view, name="charity-detail"),
     path("public/charity/", charity_public_list_view, name="charity-public-list"),
@@ -142,12 +145,33 @@ urlpatterns = [
     path("partners/<int:pk>/", partner_detail_view, name="partner-detail"),
     path("public/partners/", partner_public_list_view, name="partner-public-list"),
 
-    # Newsletters
+    # Newsletters — dashboard CRUD
     path("newsletters/", newsletter_list_create_view, name="newsletter-list-create"),
     path("newsletters/<int:pk>/", newsletter_detail_view, name="newsletter-detail"),
     path("newsletters/<int:pk>/download/", newsletter_download_view, name="newsletter-download"),
+    # Newsletter subscribers (admin list)
+    path(
+        "newsletters/subscribers/",
+        newsletter_subscriber_list_view,
+        name="newsletter-subscriber-list",
+    ),
+
+    # Newsletters — public
     path("public/newsletters/", newsletter_public_list_view, name="newsletter-public-list"),
     path("public/newsletter-subscribe/", newsletter_subscribe_view, name="newsletter-subscribe"),
+
+    # Newsletters — public unsubscribe (two-step: GET lookup, POST confirm)
+    path(
+        "public/newsletter-unsubscribe/",
+        newsletter_unsubscribe_view,
+        name="newsletter-unsubscribe",
+    ),
+    # Newsletters — public "resend unsubscribe link" request
+    path(
+        "public/newsletter-unsubscribe/request/",
+        newsletter_unsubscribe_request_view,
+        name="newsletter-unsubscribe-request",
+    ),
 
     # Photo Gallery
     path("galleries/", gallery_list_create_view, name="gallery-list-create"),

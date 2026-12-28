@@ -21,8 +21,8 @@ from .models import Newsletter, NewsletterSubscriber
 
 logger = logging.getLogger(__name__)
 
-MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
-MAX_COVER_SIZE = 5 * 1024 * 1024  # 5 MB
+MAX_FILE_SIZE = 20 * 1024 * 1024
+MAX_COVER_SIZE = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = {"pdf", "doc", "docx"}
 
 
@@ -114,8 +114,6 @@ def _apply_fields(n: Newsletter, data, *, partial: bool):
     if "tags" in data:
         n.tags = (data.get("tags") or "").strip()
 
-    # published_at must be handled *before* is_published so that an explicit
-    # date in the same submission wins over the auto-stamp.
     if "published_at" in data:
         raw = data.get("published_at")
         n.published_at = parse_date(str(raw)) if raw else None
@@ -160,7 +158,7 @@ def _apply_cover(n: Newsletter, request):
 
 
 # ============================================================
-# Dashboard endpoints
+# Dashboard endpoints — newsletter CRUD
 # ============================================================
 
 @api_view(["GET", "POST"])
@@ -314,8 +312,6 @@ def newsletter_subscribe_view(request):
         subscriber.save(update_fields=["is_active", "updated_at"])
         reactivated = True
 
-    # Send a welcome email on new subscription or reactivation.
-    # Best effort — never fails the API call.
     if created or reactivated:
         try:
             send_html_email(
@@ -345,3 +341,160 @@ def newsletter_subscribe_view(request):
             status.HTTP_201_CREATED if created else status.HTTP_200_OK
         ),
     )
+
+
+# ============================================================
+# Public — newsletter unsubscribe
+# ============================================================
+#
+# Two-step flow (confirm screen → POST confirm) so an email scanner
+# that auto-fetches links in the message can't accidentally unsubscribe
+# the recipient.
+#
+#   GET  /api/public/newsletter-unsubscribe/?token=<uuid>
+#        → lookup only, returns { email, is_active }
+#
+#   POST /api/public/newsletter-unsubscribe/
+#        body { token, action: "unsubscribe" | "resubscribe" }
+#        → performs the action
+# ============================================================
+
+@api_view(["GET", "POST"])
+@permission_classes([AllowAny])
+def newsletter_unsubscribe_view(request):
+    if request.method == "GET":
+        token = (request.query_params.get("token") or "").strip()
+    else:
+        token = (request.data.get("token") or "").strip()
+
+    if not token:
+        return Response(
+            {"detail": "Missing unsubscribe token."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        sub = NewsletterSubscriber.objects.get(unsubscribe_token=token)
+    except (NewsletterSubscriber.DoesNotExist, ValueError, TypeError):
+        return Response(
+            {"detail": "This unsubscribe link is invalid or has expired."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if request.method == "GET":
+        return Response({
+            "email": sub.email,
+            "is_active": sub.is_active,
+        })
+
+    action = (request.data.get("action") or "unsubscribe").strip().lower()
+    if action not in ("unsubscribe", "resubscribe"):
+        return Response(
+            {"detail": "Invalid action."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    target_active = action == "resubscribe"
+    if sub.is_active != target_active:
+        sub.is_active = target_active
+        sub.save(update_fields=["is_active", "updated_at"])
+
+    return Response({
+        "detail": (
+            "You have been unsubscribed."
+            if action == "unsubscribe"
+            else "You are resubscribed."
+        ),
+        "email": sub.email,
+        "is_active": sub.is_active,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def newsletter_unsubscribe_request_view(request):
+    """
+    Public 'send me an unsubscribe link' endpoint.
+
+    POST { email } → sends a fresh unsubscribe email if the subscriber
+    exists AND is active. Always returns 200 with the same message so
+    an attacker can't enumerate subscribers.
+    """
+    email = str(request.data.get("email") or "").strip().lower()
+
+    if not email:
+        return Response(
+            {"detail": "Please enter your email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response(
+            {"detail": "Please enter a valid email address."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    generic_response = Response(
+        {
+            "detail": (
+                "If that email is subscribed, we've sent an unsubscribe "
+                "link. Check your inbox."
+            )
+        },
+        status=status.HTTP_200_OK,
+    )
+
+    try:
+        sub = NewsletterSubscriber.objects.get(email=email, is_active=True)
+    except NewsletterSubscriber.DoesNotExist:
+        return generic_response
+
+    try:
+        send_html_email(
+            subject="Unsubscribe from Invest in Knowledge newsletter",
+            template_name="newsletter_unsubscribe_link.html",
+            to_email=sub.email,
+            context={
+                "unsubscribe_token": str(sub.unsubscribe_token),
+            },
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send unsubscribe link to subscriber id=%s",
+            sub.pk,
+        )
+
+    return generic_response
+
+
+# ============================================================
+# Dashboard — subscriber list (admin)
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def newsletter_subscriber_list_view(request):
+    """
+    Dashboard — list newsletter subscribers.
+
+    Supports ?status=active|inactive
+    """
+    qs = NewsletterSubscriber.objects.all()
+    status_filter = request.query_params.get("status")
+    if status_filter == "active":
+        qs = qs.filter(is_active=True)
+    elif status_filter == "inactive":
+        qs = qs.filter(is_active=False)
+
+    return Response([
+        {
+            "id": s.id,
+            "email": s.email,
+            "is_active": s.is_active,
+            "subscribed_at": s.subscribed_at.isoformat(),
+            "updated_at": s.updated_at.isoformat(),
+        }
+        for s in qs
+    ])

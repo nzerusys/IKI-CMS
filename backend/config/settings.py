@@ -15,13 +15,6 @@ from urllib.parse import urlparse
 
 # ------------------------------------------------------------
 # Load backend/.env BEFORE any os.environ.get() call below.
-#
-# `override=True` means values in .env ALWAYS win over anything
-# already exported in the shell. That's what we want for a dev
-# setup where .env is the single source of truth — otherwise a
-# stale `export EMAIL_BACKEND=console` in your terminal would
-# silently override the .env value and you'd get "no mail sent"
-# with no error.
 # ------------------------------------------------------------
 try:
     from dotenv import load_dotenv
@@ -30,7 +23,6 @@ try:
     if _ENV_FILE.exists():
         load_dotenv(_ENV_FILE, override=True)
 except ImportError:
-    # python-dotenv not installed — rely on real environment variables.
     pass
 
 
@@ -64,9 +56,7 @@ ALLOWED_HOSTS = [
     ".app.github.dev",
 ]
 
-EXTRA_ALLOWED_HOSTS = os.environ.get(
-    "DJANGO_ALLOWED_HOSTS", ""
-)
+EXTRA_ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "")
 
 if EXTRA_ALLOWED_HOSTS:
     ALLOWED_HOSTS.extend(
@@ -77,19 +67,38 @@ if EXTRA_ALLOWED_HOSTS:
 
 
 # ============================================================
-# CODESPACES URLS
+# URLS
+# ============================================================
+#
+# Two frontends:
+#   FRONTEND_URL — admin dashboard (Next.js). Used in admin-facing
+#                  emails: password reset, "Open in dashboard".
+#   WEBSITE_URL  — public website (Next.js). Used in client-facing
+#                  emails: contact reply CTA, newsletter links,
+#                  unsubscribe, footer links.
+#
+# If WEBSITE_URL is unset, it falls back to FRONTEND_URL so a
+# single-frontend setup (dev on localhost) keeps working unchanged.
 # ============================================================
 
 BACKEND_URL = os.environ.get(
     "BACKEND_URL",
-    "https://laughing-spork-jrp49w56jpxj3xx9-8000.app.github.dev"
+    "https://laughing-spork-jrp49w56jpxj3xx9-8000.app.github.dev",
 ).rstrip("/")
 
 FRONTEND_URL = os.environ.get(
     "FRONTEND_URL",
-    "http://localhost:3000"
+    "http://localhost:3000",
 ).rstrip("/")
 
+WEBSITE_URL = (
+    os.environ.get("WEBSITE_URL") or FRONTEND_URL
+).rstrip("/")
+
+
+# Legacy Codespaces fallback — derived from BACKEND_URL. Only used
+# when FRONTEND_URL is still the localhost default (see
+# auth_views._frontend_base_url). Kept for backward compatibility.
 CODESPACE_FRONTEND_URL = re.sub(
     r"-(\d+)\.app\.github\.dev$",
     "-3000.app.github.dev",
@@ -102,6 +111,7 @@ if CODESPACE_FRONTEND_URL == BACKEND_URL:
 CSRF_TRUSTED_ORIGINS = [
     BACKEND_URL,
     FRONTEND_URL,
+    WEBSITE_URL,
 ]
 
 if CODESPACE_FRONTEND_URL:
@@ -124,7 +134,6 @@ if EXTRA_CSRF_ORIGINS:
 # ============================================================
 
 INSTALLED_APPS = [
-    # Django built-in applications
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -132,12 +141,10 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
 
-    # Third-party applications
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",
 
-    # IKI-CMS applications
     "cms",
 ]
 
@@ -230,26 +237,13 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Password reset link validity (seconds). 1 hour.
 PASSWORD_RESET_TIMEOUT = int(
     os.environ.get("PASSWORD_RESET_TIMEOUT", "3600")
 )
 
 
 # ============================================================
-# EMAIL CONFIGURATION  (read from backend/.env)
-# ============================================================
-#
-# Env-var precedence for the backend:
-#   1. EMAIL_BACKEND          (Laravel-style — what .env uses)
-#   2. DJANGO_EMAIL_BACKEND   (legacy / prefixed — kept for compat)
-#   3. django.core.mail.backends.smtp.EmailBackend  (safe default)
-#
-# NOTE the fallback is SMTP, NOT console. If someone forgets to set
-# EMAIL_BACKEND in a production .env, real mail is attempted and any
-# SMTP error is raised — instead of silently "succeeding" while
-# writing nothing. Use console explicitly when you want that:
-#     EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+# EMAIL CONFIGURATION
 # ============================================================
 
 EMAIL_BACKEND = (
@@ -261,8 +255,6 @@ EMAIL_BACKEND = (
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 
-# TLS and SSL are mutually exclusive in Django. TLS = STARTTLS on 587,
-# SSL = implicit TLS on 465.
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() == "true"
 EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").lower() == "true"
 
@@ -304,15 +296,25 @@ REST_FRAMEWORK = {
 # ============================================================
 # CORS CONFIGURATION
 # ============================================================
+#
+# Both admin (FRONTEND_URL) and public (WEBSITE_URL) origins must be
+# allowed — visitors posting from the public site use the public URL.
+# ============================================================
 
 CORS_ALLOWED_ORIGINS = [
     FRONTEND_URL,
+    WEBSITE_URL,
     "http://localhost:3000",
+    "http://localhost:3001",
     "http://127.0.0.1:3000",
+    "http://127.0.0.1:3001",
 ]
 
-if CODESPACE_FRONTEND_URL:
+if CODESPACE_FRONTEND_URL and CODESPACE_FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
     CORS_ALLOWED_ORIGINS.append(CODESPACE_FRONTEND_URL)
+
+# Deduplicate while preserving order
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(CORS_ALLOWED_ORIGINS))
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://[a-z0-9-]+-\d+\.app\.github\.dev$",
@@ -337,6 +339,9 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [
+    BASE_DIR / "static",
+]
 
 
 # ============================================================
@@ -346,9 +351,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Allow larger multipart uploads (team photos).
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024   # 10 MB
-FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024   # 10 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 
 # ============================================================

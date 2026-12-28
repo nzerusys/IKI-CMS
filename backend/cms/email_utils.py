@@ -2,14 +2,11 @@
 cms/email_utils.py
 
 Modern HTML email helpers for IKI-CMS.
-
-Every email is rendered from a template in templates/emails/ that extends
-base.html. A plain-text fallback is derived from the HTML so plain-text
-clients still get readable content.
 """
 
 import re
 from html import unescape
+from datetime import datetime
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -38,11 +35,32 @@ def html_to_text(html: str) -> str:
     text = _TAG_RE.sub("", text)
     text = unescape(text)
 
-    # Collapse whitespace
     text = re.sub(r"[ \t]+", " ", text)
     text = "\n".join(line.strip() for line in text.split("\n"))
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
+
+
+# ------------------------------------------------------------------
+# URL helpers
+# ------------------------------------------------------------------
+
+def _frontend_base_url() -> str:
+    """Admin dashboard URL."""
+    fe = settings.FRONTEND_URL.rstrip("/")
+    if fe.startswith("http://localhost") or fe.startswith("http://127.0.0.1"):
+        codespace = getattr(settings, "CODESPACE_FRONTEND_URL", "")
+        if codespace:
+            return codespace.rstrip("/")
+    return fe
+
+
+def _website_base_url() -> str:
+    """Public website URL."""
+    ws = getattr(settings, "WEBSITE_URL", "") or ""
+    if ws:
+        return ws.rstrip("/")
+    return _frontend_base_url()
 
 
 # ------------------------------------------------------------------
@@ -61,19 +79,15 @@ def send_html_email(
     """
     Render `templates/emails/<template_name>` and send it.
 
-    `context` is merged with global values the templates expect:
-      backend_url   — absolute URL of the Django host (for the logo)
-      frontend_url  — absolute URL of the Next.js host (for CTA links)
-      subject       — subject line (available in the template)
-      site_name     — "Invest in Knowledge"
-      current_year  — for the footer copyright
+    If the merged context contains an `unsubscribe_token`, adds a
+    `List-Unsubscribe` header so Gmail/Outlook show a built-in
+    unsubscribe option alongside our link-in-the-body.
     """
-    from datetime import datetime
-
     full_context = {
         "subject": subject,
         "backend_url": settings.BACKEND_URL,
-        "frontend_url": settings.FRONTEND_URL,
+        "frontend_url": _frontend_base_url(),
+        "website_url": _website_base_url(),
         "site_name": "Invest in Knowledge",
         "current_year": datetime.now().year,
         **context,
@@ -84,12 +98,22 @@ def send_html_email(
     )
     text_body = html_to_text(html_body)
 
+    # Add List-Unsubscribe when there's a token available
+    extra_headers = {}
+    if "unsubscribe_token" in full_context:
+        unsub_url = (
+            f"{full_context['website_url']}/newsletter-unsubscribe"
+            f"?token={full_context['unsubscribe_token']}"
+        )
+        extra_headers["List-Unsubscribe"] = f"<{unsub_url}>"
+
     msg = EmailMultiAlternatives(
         subject=subject,
         body=text_body,
         from_email=from_email or settings.DEFAULT_FROM_EMAIL,
         to=[to_email],
         reply_to=reply_to or [],
+        headers=extra_headers,
     )
     msg.attach_alternative(html_body, "text/html")
     msg.send()
