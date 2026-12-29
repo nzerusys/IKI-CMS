@@ -17,8 +17,10 @@ const CONTACT = {
 } as const;
 
 const SOCIAL_LINKS = [
-  { href: "#", label: "Facebook", icon: "bi-facebook" },
-  { href: "#", label: "LinkedIn", icon: "bi-linkedin" },
+  { href: "#", label: "X", icon: "bi-twitter-x", className: "social-x" },
+  { href: "#", label: "Instagram", icon: "bi-instagram", className: "social-instagram" },
+  { href: "#", label: "Facebook", icon: "bi-facebook", className: "social-facebook" },
+  { href: "#", label: "LinkedIn", icon: "bi-linkedin", className: "social-linkedin" },
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -266,6 +268,8 @@ const NAVBAR_CSS = `
   color: var(--iki-sky);
   margin-right: 0.15rem;
 }
+
+/* Social icons — brand-coloured circles */
 .utility-social {
   display: inline-flex;
   align-items: center;
@@ -273,17 +277,25 @@ const NAVBAR_CSS = `
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  color: #c3d3e5;
-  text-decoration: none;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    transform 0.15s ease;
-}
-.utility-social:hover {
-  background: var(--iki-red);
   color: #ffffff;
-  transform: translateY(-1px);
+  text-decoration: none;
+  box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+}
+.utility-social.social-x { background: #000000; }
+.utility-social.social-instagram {
+  background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+}
+.utility-social.social-facebook { background: #1877F2; }
+.utility-social.social-linkedin { background: #0A66C2; }
+.utility-social:hover {
+  transform: translateY(-2px) scale(1.08);
+  filter: brightness(1.15);
+  box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
 }
 .utility-social i { font-size: 0.75rem; }
 
@@ -634,9 +646,43 @@ body { padding-top: 108px; }
   .dropdown-text small { font-size: 0.82rem; }
 }
 
+/* ---------- Mobile: keep the utility bar visible (email + socials) ---------- */
 @media (max-width: 991px) {
-  body { padding-top: 68px; }
-  .navbar-utility { display: none; }
+  body { padding-top: 108px; }
+
+  .navbar-utility-inner {
+    padding: 0 0.75rem;
+    gap: 0.5rem;
+    font-size: 0.74rem;
+  }
+  .navbar-utility-left {
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+  }
+  .navbar-utility-left .utility-link {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Keep the email; hide phone, separators, location and "Follow us" label */
+  .navbar-utility-left .utility-link[href^="tel:"],
+  .navbar-utility-left .utility-sep,
+  .navbar-utility-left .utility-text,
+  .utility-label {
+    display: none;
+  }
+
+  .navbar-utility-right {
+    gap: 0.25rem;
+  }
+  .utility-social {
+    width: 22px;
+    height: 22px;
+  }
+  .utility-social i {
+    font-size: 0.7rem;
+  }
 }
 
 /* ============================================================
@@ -647,6 +693,7 @@ body { padding-top: 108px; }
    2. Toggle sits above the drawer so the user can close it.
    3. Drawer has a proper header/footer structure and better
       item styling.
+   4. Drawer top padding accounts for the now-visible utility bar.
    ============================================================ */
 @media (max-width: 992px) {
   .navbar-iki-main {
@@ -676,7 +723,7 @@ body { padding-top: 108px; }
     align-items: stretch;
     justify-content: flex-start;
     gap: 0;
-    padding: 4.75rem 0 1.25rem;
+    padding: 7rem 0 1.25rem;
     background: #ffffff;
     border-left: 1px solid rgba(10, 34, 57, 0.08);
     box-shadow: -30px 0 80px -22px rgba(10, 34, 57, 0.45);
@@ -844,6 +891,7 @@ body { padding-top: 108px; }
   }
   .navbar-mobile-social {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     margin-top: 0.35rem;
     padding-top: 0.85rem;
@@ -856,26 +904,45 @@ body { padding-top: 108px; }
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #ffffff;
     font-size: 0.88rem;
-    transition: background 0.15s ease, border-color 0.15s ease,
-      transform 0.15s ease;
+    box-shadow: 0 3px 8px -3px rgba(0, 0, 0, 0.5);
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease,
+      filter 0.15s ease;
   }
+  .navbar-mobile-social a.social-x { background: #000000; }
+  .navbar-mobile-social a.social-instagram {
+    background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+  }
+  .navbar-mobile-social a.social-facebook { background: #1877F2; }
+  .navbar-mobile-social a.social-linkedin { background: #0A66C2; }
   .navbar-mobile-social a:hover {
-    background: var(--iki-red);
-    border-color: var(--iki-red);
-    transform: translateY(-1px);
+    transform: translateY(-2px) scale(1.08);
+    filter: brightness(1.15);
+    box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.55);
   }
 }
 
 @media (max-width: 480px) {
-  body { padding-top: 60px; }
+  body { padding-top: 100px; }
   .navbar-iki-brand img { height: 34px; }
 
+  .navbar-utility-inner {
+    font-size: 0.7rem;
+    padding: 0 0.6rem;
+  }
+  .utility-social {
+    width: 20px;
+    height: 20px;
+  }
+  .utility-social i {
+    font-size: 0.66rem;
+  }
+
   .navbar-iki-menu {
-    padding-top: 4.25rem;
+    padding-top: 6.5rem;
     width: min(360px, 94vw);
   }
   .nav-link-iki {
@@ -1076,7 +1143,7 @@ export default function Navbar() {
                 <a
                   key={s.label}
                   href={s.href}
-                  className="utility-social"
+                  className={`utility-social ${s.className}`}
                   aria-label={s.label}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1258,6 +1325,7 @@ export default function Navbar() {
                     <a
                       key={s.label}
                       href={s.href}
+                      className={s.className}
                       aria-label={s.label}
                       target="_blank"
                       rel="noopener noreferrer"

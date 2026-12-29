@@ -9,6 +9,23 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const DIRECTIONS_URL = "https://maps.app.goo.gl/zXRByU7UAFkc1rjb7";
 
 /* ------------------------------------------------------------------ */
+/* Social links — replace the "#" placeholders with real URLs later   */
+/* Order matches the header navbar: X, Instagram, Facebook, LinkedIn  */
+/* ------------------------------------------------------------------ */
+
+const SOCIAL_LINKS: {
+  href: string;
+  label: string;
+  icon: string;
+  className: string;
+}[] = [
+  { href: "#", label: "X", icon: "bi-twitter-x", className: "social-x" },
+  { href: "#", label: "Instagram", icon: "bi-instagram", className: "social-instagram" },
+  { href: "#", label: "Facebook", icon: "bi-facebook", className: "social-facebook" },
+  { href: "#", label: "LinkedIn", icon: "bi-linkedin", className: "social-linkedin" },
+];
+
+/* ------------------------------------------------------------------ */
 /* Footer link groups — grouped like the header nav                    */
 /* ------------------------------------------------------------------ */
 
@@ -286,9 +303,11 @@ const FOOTER_CSS = `
   border: 1px solid rgba(227, 30, 36, 0.38);
 }
 
+/* Social icons — brand-coloured circles */
 .footer-social-row {
   display: flex;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-top: 0.9rem;
 }
 .footer-social-link {
@@ -298,17 +317,22 @@ const FOOTER_CSS = `
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #d5e2f0 !important;
-  font-size: 0.8rem;
-  transition: background 0.15s ease, border-color 0.15s ease,
-    transform 0.15s ease, color 0.15s ease;
-}
-.footer-social-link:hover {
-  background: var(--iki-red);
-  border-color: var(--iki-red);
   color: #ffffff !important;
-  transform: translateY(-2px);
+  font-size: 0.8rem;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.footer-social-link.social-x { background: #000000; }
+.footer-social-link.social-instagram {
+  background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+}
+.footer-social-link.social-facebook { background: #1877F2; }
+.footer-social-link.social-linkedin { background: #0A66C2; }
+.footer-social-link:hover {
+  transform: translateY(-2px) scale(1.08);
+  filter: brightness(1.15);
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- Link columns ---------- */
@@ -575,15 +599,18 @@ export default function Footer() {
             </form>
 
             <div className="footer-social-row">
-              <a href="#" className="footer-social-link" aria-label="Facebook">
-                <i className="bi bi-facebook" aria-hidden="true" />
-              </a>
-              <a href="#" className="footer-social-link" aria-label="LinkedIn">
-                <i className="bi bi-linkedin" aria-hidden="true" />
-              </a>
-              {/* <a href="#" className="footer-social-link" aria-label="Twitter / X">
-                <i className="bi bi-twitter-x" aria-hidden="true" />
-              </a> */}
+              {SOCIAL_LINKS.map((s) => (
+                <a
+                  key={s.label}
+                  href={s.href}
+                  className={`footer-social-link ${s.className}`}
+                  aria-label={s.label}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <i className={`bi ${s.icon}`} aria-hidden="true" />
+                </a>
+              ))}
             </div>
           </div>
 
