@@ -297,19 +297,32 @@ class TeamMember(models.Model):
     """
     A member of the IKI team.
 
-    - `education_items` and `publications_items` are structured lists:
-      [{"type": "bullet" | "number", "text": "..."}, ...]
-    - Social fields store only the handle (e.g. "jamesm"). The full URL is
-      derived in the serializer so admins don't have to type the whole URL.
+    Ordering: `display_order` first, then `role_category` (implicit in
+    the ordering the admin gives — leadership gets 10, senior 20, etc.),
+    then alphabetical. On the public page, members can also be filtered
+    by `role_category`.
     """
 
+    class RoleCategory(models.TextChoices):
+        LEADERSHIP = "leadership", "Leadership"
+        SENIOR = "senior", "Senior Staff"
+        RESEARCH = "research", "Research Team"
+        OPERATIONS = "operations", "Operations"
+        SUPPORT = "support", "Support Staff"
+        OTHER = "other", "Other"
+
+    # --- Core -------------------------------------------------------
     full_name = models.CharField(max_length=200)
     position_title = models.CharField(
         max_length=200,
         blank=True,
         help_text="e.g. Research Director",
     )
-
+    short_bio = models.CharField(
+        max_length=300,
+        blank=True,
+        help_text="One-line summary shown on cards. Leave blank to hide.",
+    )
     photo = models.ImageField(
         upload_to="team/",
         blank=True,
@@ -317,26 +330,95 @@ class TeamMember(models.Model):
         help_text="Square or 4:3 image recommended, max 5 MB.",
     )
 
+    # --- Organization / sorting -------------------------------------
+    role_category = models.CharField(
+        max_length=30,
+        choices=RoleCategory.choices,
+        default=RoleCategory.OTHER,
+        db_index=True,
+        help_text="Used to group team members on the public page.",
+    )
+    display_order = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        help_text=(
+            "Lower numbers appear first. Use 10, 20, 30… so new members "
+            "can be inserted later without renumbering."
+        ),
+    )
+
+    # --- Areas of expertise / skills --------------------------------
+    areas_of_expertise_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of expertise items: [{"text": "Public Health"}, ...]',
+    )
+    technical_skills_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of skills: [{"text": "SPSS"}, {"text": "R"}, ...]',
+    )
+    languages_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of languages: [{"text": "English"}, {"text": "Chichewa"}, ...]',
+    )
+    research_interests_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of research interests: [{"text": "..."}, ...]',
+    )
+    certifications_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of certifications or memberships: [{"text": "..."}, ...]',
+    )
+    awards_items = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of awards and honours: [{"text": "..."}, ...]',
+    )
+
+    # --- Education / experience / publications ----------------------
     education_items = models.JSONField(default=list, blank=True)
     relevant_experience = models.TextField(
         blank=True,
         help_text="Blank line separates paragraphs.",
     )
+    publications_items = models.JSONField(default=list, blank=True)
 
+    # --- Contact ----------------------------------------------------
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=50, blank=True)
+    location = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="City or region the member is based in.",
+    )
+
+    # --- Socials ----------------------------------------------------
     facebook_username = models.CharField(max_length=150, blank=True)
     linkedin_username = models.CharField(max_length=150, blank=True)
     x_username = models.CharField(max_length=150, blank=True)
 
-    publications_items = models.JSONField(default=list, blank=True)
-
+    # --- Include flags ----------------------------------------------
+    include_areas_of_expertise = models.BooleanField(default=False)
+    include_technical_skills = models.BooleanField(default=False)
+    include_languages = models.BooleanField(default=False)
+    include_research_interests = models.BooleanField(default=False)
+    include_certifications = models.BooleanField(default=False)
+    include_awards = models.BooleanField(default=False)
     include_education = models.BooleanField(default=False)
     include_experience = models.BooleanField(default=False)
+    include_publications = models.BooleanField(default=False)
+    include_email = models.BooleanField(default=False)
+    include_phone = models.BooleanField(default=False)
+    include_location = models.BooleanField(default=False)
     include_facebook = models.BooleanField(default=False)
     include_linkedin = models.BooleanField(default=False)
     include_x = models.BooleanField(default=False)
-    include_publications = models.BooleanField(default=False)
 
-    display_order = models.PositiveIntegerField(default=0)
+    # --- Visibility -------------------------------------------------
     is_active = models.BooleanField(default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -346,10 +428,13 @@ class TeamMember(models.Model):
         ordering = ["display_order", "full_name"]
         verbose_name = "Team Member"
         verbose_name_plural = "Team Members"
+        indexes = [
+            models.Index(fields=["is_active", "display_order"]),
+            models.Index(fields=["role_category", "display_order"]),
+        ]
 
     def __str__(self):
         return self.full_name
-
 
 # ============================================================
 # CHARITY ACTIVITIES (public label: CSR)
@@ -1186,19 +1271,13 @@ class Service(models.Model):
 
 
 # ============================================================
-# CAREERS (Job Positions)
+# CAREERS (Job Positions + Applications)
 # ============================================================
 
 class JobPosition(models.Model):
     """
     A job opening at the organisation.
-
-    List fields (`responsibilities`, `requirements`, `nice_to_have`) are
-    stored as structured JSON lists — the admin edits them as textareas
-    (one item per line) and the view converts them.
-
-    `closing_date` is optional; if set, the admin card shows an urgency
-    indicator. `featured` pins a role to the top of the public list.
+    ...
     """
 
     class EmploymentType(models.TextChoices):
@@ -1274,6 +1353,17 @@ class JobPosition(models.Model):
     )
     contact_email = models.EmailField(blank=True)
 
+    # NEW: where applications for this role should be emailed.
+    # If left blank, the system falls back to settings.CAREERS_APPLICATION_EMAIL,
+    # then contact_email, then DEFAULT_FROM_EMAIL.
+    application_email = models.EmailField(
+        blank=True,
+        help_text=(
+            "Email address that receives applications for this role. "
+            "Leave blank to use the default configured careers email."
+        ),
+    )
+
     featured = models.BooleanField(default=False)
     is_active = models.BooleanField(
         default=True,
@@ -1298,6 +1388,69 @@ class JobPosition(models.Model):
         return self.title
 
 
+class JobApplication(models.Model):
+    """
+    An application submitted through the public Careers page for a JobPosition.
+
+    Stores applicant details, CV and optional cover letter file, plus the
+    applicant's typed cover letter. Admin can view applications in the
+    dashboard and change status.
+    """
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        REVIEWED = "reviewed", "Reviewed"
+        SHORTLISTED = "shortlisted", "Shortlisted"
+        REJECTED = "rejected", "Rejected"
+        HIRED = "hired", "Hired"
+
+    job = models.ForeignKey(
+        JobPosition,
+        on_delete=models.CASCADE,
+        related_name="applications",
+    )
+
+    full_name = models.CharField(max_length=200)
+    email = models.EmailField()
+    phone = models.CharField(max_length=50, blank=True)
+
+    cover_letter = models.TextField(
+        blank=True,
+        help_text="Typed cover letter from the applicant.",
+    )
+    cv_file = models.FileField(
+        upload_to="careers/cvs/",
+        help_text="Applicant CV (PDF, DOC or DOCX).",
+    )
+    cover_letter_file = models.FileField(
+        upload_to="careers/cover_letters/",
+        blank=True,
+        null=True,
+        help_text="Optional attached cover letter file.",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.NEW,
+        db_index=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Job Application"
+        verbose_name_plural = "Job Applications"
+        indexes = [
+            models.Index(fields=["job", "-created_at"]),
+            models.Index(fields=["status", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.full_name} — {self.job.title}"
+    
 # ============================================================
 # NEWSLETTER SUBSCRIBERS
 # ============================================================

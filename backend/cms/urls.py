@@ -79,6 +79,9 @@ from .service_views import (
     service_public_list_view,
 )
 from .career_views import (
+    career_apply_view,
+    career_application_detail_view,
+    career_application_list_view,
     career_detail_view,
     career_list_create_view,
     career_public_list_view,
@@ -202,4 +205,7 @@ urlpatterns = [
     path("careers/", career_list_create_view, name="career-list-create"),
     path("careers/<int:pk>/", career_detail_view, name="career-detail"),
     path("public/careers/", career_public_list_view, name="career-public-list"),
+    path("public/careers/<int:pk>/apply/", career_apply_view, name="career-apply"),
+    path("career-applications/", career_application_list_view, name="career-application-list"),
+    path("career-applications/<int:pk>/", career_application_detail_view, name="career-application-detail"),
 ]

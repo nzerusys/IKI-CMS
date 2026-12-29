@@ -12,27 +12,74 @@ import { useConfirm } from "@/components/ui/ConfirmModal";
 
 // ---------- types ----------
 type ListItem = { type: "bullet" | "number"; text: string };
+type SimpleItem = { text: string };
+
+type RoleCategory =
+  | "leadership"
+  | "senior"
+  | "research"
+  | "operations"
+  | "support"
+  | "other";
+
+const ROLE_CATEGORIES: { value: RoleCategory; label: string }[] = [
+  { value: "leadership", label: "Leadership" },
+  { value: "senior", label: "Senior Staff" },
+  { value: "research", label: "Research Team" },
+  { value: "operations", label: "Operations" },
+  { value: "support", label: "Support Staff" },
+  { value: "other", label: "Other" },
+];
 
 type TeamMember = {
   id: number;
   full_name: string;
   position_title: string;
+  short_bio: string;
   photo: string | null;
+
+  role_category: RoleCategory;
+  role_category_display: string;
+  display_order: number;
+
+  areas_of_expertise_items: SimpleItem[];
+  technical_skills_items: SimpleItem[];
+  languages_items: SimpleItem[];
+  research_interests_items: SimpleItem[];
+  certifications_items: SimpleItem[];
+  awards_items: SimpleItem[];
+
   education_items: ListItem[];
   relevant_experience: string;
+  publications_items: ListItem[];
+
+  email: string;
+  phone: string;
+  location: string;
+
   facebook_username: string;
   linkedin_username: string;
   x_username: string;
   facebook_url: string;
   linkedin_url: string;
   x_url: string;
-  publications_items: ListItem[];
+
+  include_areas_of_expertise: boolean;
+  include_technical_skills: boolean;
+  include_languages: boolean;
+  include_research_interests: boolean;
+  include_certifications: boolean;
+  include_awards: boolean;
   include_education: boolean;
   include_experience: boolean;
+  include_publications: boolean;
+  include_email: boolean;
+  include_phone: boolean;
+  include_location: boolean;
   include_facebook: boolean;
   include_linkedin: boolean;
   include_x: boolean;
-  include_publications: boolean;
+
   is_active: boolean;
   created_at: string;
 };
@@ -40,36 +87,85 @@ type TeamMember = {
 type FormState = {
   full_name: string;
   position_title: string;
+  short_bio: string;
+
+  role_category: RoleCategory;
+  display_order: string;
+
+  areas_of_expertise_items: SimpleItem[];
+  technical_skills_items: SimpleItem[];
+  languages_items: SimpleItem[];
+  research_interests_items: SimpleItem[];
+  certifications_items: SimpleItem[];
+  awards_items: SimpleItem[];
+
   education_items: ListItem[];
   relevant_experience: string;
+  publications_items: ListItem[];
+
+  email: string;
+  phone: string;
+  location: string;
+
   facebook_username: string;
   linkedin_username: string;
   x_username: string;
-  publications_items: ListItem[];
+
+  include_areas_of_expertise: boolean;
+  include_technical_skills: boolean;
+  include_languages: boolean;
+  include_research_interests: boolean;
+  include_certifications: boolean;
+  include_awards: boolean;
   include_education: boolean;
   include_experience: boolean;
+  include_publications: boolean;
+  include_email: boolean;
+  include_phone: boolean;
+  include_location: boolean;
   include_facebook: boolean;
   include_linkedin: boolean;
   include_x: boolean;
-  include_publications: boolean;
+
   is_active: boolean;
 };
 
 const EMPTY_FORM: FormState = {
   full_name: "",
   position_title: "",
+  short_bio: "",
+  role_category: "other",
+  display_order: "0",
+  areas_of_expertise_items: [],
+  technical_skills_items: [],
+  languages_items: [],
+  research_interests_items: [],
+  certifications_items: [],
+  awards_items: [],
   education_items: [],
   relevant_experience: "",
+  publications_items: [],
+  email: "",
+  phone: "",
+  location: "",
   facebook_username: "",
   linkedin_username: "",
   x_username: "",
-  publications_items: [],
+  include_areas_of_expertise: false,
+  include_technical_skills: false,
+  include_languages: false,
+  include_research_interests: false,
+  include_certifications: false,
+  include_awards: false,
   include_education: false,
   include_experience: false,
+  include_publications: false,
+  include_email: false,
+  include_phone: false,
+  include_location: false,
   include_facebook: false,
   include_linkedin: false,
   include_x: false,
-  include_publications: false,
   is_active: true,
 };
 
@@ -85,6 +181,8 @@ type SectionFilter =
   | "education"
   | "experience"
   | "publications"
+  | "expertise"
+  | "skills"
   | "socials"
   | "none";
 
@@ -148,6 +246,11 @@ export default function TeamPage() {
         m.include_experience && m.relevant_experience.trim().length > 0;
       const hasPublications =
         m.include_publications && m.publications_items.length > 0;
+      const hasExpertise =
+        m.include_areas_of_expertise &&
+        m.areas_of_expertise_items.length > 0;
+      const hasSkills =
+        m.include_technical_skills && m.technical_skills_items.length > 0;
       const hasSocials =
         (m.include_facebook && m.facebook_url) ||
         (m.include_linkedin && m.linkedin_url) ||
@@ -156,9 +259,18 @@ export default function TeamPage() {
       if (sectionFilter === "education" && !hasEducation) return false;
       if (sectionFilter === "experience" && !hasExperience) return false;
       if (sectionFilter === "publications" && !hasPublications) return false;
+      if (sectionFilter === "expertise" && !hasExpertise) return false;
+      if (sectionFilter === "skills" && !hasSkills) return false;
       if (sectionFilter === "socials" && !hasSocials) return false;
       if (sectionFilter === "none") {
-        if (hasEducation || hasExperience || hasPublications || hasSocials) {
+        if (
+          hasEducation ||
+          hasExperience ||
+          hasPublications ||
+          hasExpertise ||
+          hasSkills ||
+          hasSocials
+        ) {
           return false;
         }
       }
@@ -167,9 +279,15 @@ export default function TeamPage() {
       const haystack = [
         m.full_name,
         m.position_title,
+        m.short_bio,
         m.relevant_experience,
+        m.location,
+        m.role_category_display,
         ...m.education_items.map((i) => i.text),
         ...m.publications_items.map((i) => i.text),
+        ...m.areas_of_expertise_items.map((i) => i.text),
+        ...m.technical_skills_items.map((i) => i.text),
+        ...m.languages_items.map((i) => i.text),
         m.facebook_username,
         m.linkedin_username,
         m.x_username,
@@ -200,7 +318,7 @@ export default function TeamPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm({ ...EMPTY_FORM, education_items: [], publications_items: [] });
+    setForm({ ...EMPTY_FORM });
     setPhotoFile(null);
     setPhotoPreview(null);
     setRemovePhoto(false);
@@ -214,18 +332,39 @@ export default function TeamPage() {
     setForm({
       full_name: m.full_name,
       position_title: m.position_title || "",
+      short_bio: m.short_bio || "",
+      role_category: m.role_category || "other",
+      display_order: String(m.display_order ?? 0),
+      areas_of_expertise_items: m.areas_of_expertise_items || [],
+      technical_skills_items: m.technical_skills_items || [],
+      languages_items: m.languages_items || [],
+      research_interests_items: m.research_interests_items || [],
+      certifications_items: m.certifications_items || [],
+      awards_items: m.awards_items || [],
       education_items: m.education_items || [],
       relevant_experience: m.relevant_experience || "",
+      publications_items: m.publications_items || [],
+      email: m.email || "",
+      phone: m.phone || "",
+      location: m.location || "",
       facebook_username: m.facebook_username || "",
       linkedin_username: m.linkedin_username || "",
       x_username: m.x_username || "",
-      publications_items: m.publications_items || [],
+      include_areas_of_expertise: m.include_areas_of_expertise,
+      include_technical_skills: m.include_technical_skills,
+      include_languages: m.include_languages,
+      include_research_interests: m.include_research_interests,
+      include_certifications: m.include_certifications,
+      include_awards: m.include_awards,
       include_education: m.include_education,
       include_experience: m.include_experience,
+      include_publications: m.include_publications,
+      include_email: m.include_email,
+      include_phone: m.include_phone,
+      include_location: m.include_location,
       include_facebook: m.include_facebook,
       include_linkedin: m.include_linkedin,
       include_x: m.include_x,
-      include_publications: m.include_publications,
       is_active: m.is_active,
     });
     setPhotoFile(null);
@@ -283,20 +422,57 @@ export default function TeamPage() {
     const fd = new FormData();
     fd.append("full_name", form.full_name.trim());
     fd.append("position_title", form.position_title.trim());
+    fd.append("short_bio", form.short_bio.trim());
+    fd.append("role_category", form.role_category);
+    fd.append("display_order", form.display_order || "0");
+
+    fd.append(
+      "areas_of_expertise_items",
+      JSON.stringify(form.areas_of_expertise_items)
+    );
+    fd.append(
+      "technical_skills_items",
+      JSON.stringify(form.technical_skills_items)
+    );
+    fd.append("languages_items", JSON.stringify(form.languages_items));
+    fd.append(
+      "research_interests_items",
+      JSON.stringify(form.research_interests_items)
+    );
+    fd.append(
+      "certifications_items",
+      JSON.stringify(form.certifications_items)
+    );
+    fd.append("awards_items", JSON.stringify(form.awards_items));
+
     fd.append("relevant_experience", form.relevant_experience);
     fd.append("education_items", JSON.stringify(form.education_items));
     fd.append("publications_items", JSON.stringify(form.publications_items));
+
+    fd.append("email", form.email.trim());
+    fd.append("phone", form.phone.trim());
+    fd.append("location", form.location.trim());
+
     fd.append("facebook_username", form.facebook_username.trim());
     fd.append("linkedin_username", form.linkedin_username.trim());
     fd.append("x_username", form.x_username.trim());
 
     const flags: Array<keyof FormState> = [
+      "include_areas_of_expertise",
+      "include_technical_skills",
+      "include_languages",
+      "include_research_interests",
+      "include_certifications",
+      "include_awards",
       "include_education",
       "include_experience",
+      "include_publications",
+      "include_email",
+      "include_phone",
+      "include_location",
       "include_facebook",
       "include_linkedin",
       "include_x",
-      "include_publications",
       "is_active",
     ];
     for (const f of flags) {
@@ -487,6 +663,191 @@ export default function TeamPage() {
             </div>
           </div>
 
+          {/* Short bio */}
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Short bio{" "}
+              <span className="text-slate-400">(one-line tagline, optional)</span>
+            </label>
+            <input
+              type="text"
+              value={form.short_bio}
+              onChange={(e) => setField("short_bio", e.target.value)}
+              disabled={submitting}
+              maxLength={300}
+              placeholder="Public health researcher with 15 years of field experience"
+              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              Shown on cards and in the profile header. {form.short_bio.length}/300
+            </p>
+          </div>
+
+          {/* Role category + Display order */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Role category
+              </label>
+              <select
+                value={form.role_category}
+                onChange={(e) =>
+                  setField("role_category", e.target.value as RoleCategory)
+                }
+                disabled={submitting}
+                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {ROLE_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Used for the filter chips on the public page.
+              </p>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Display order
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={10}
+                value={form.display_order}
+                onChange={(e) =>
+                  setField("display_order", e.target.value)
+                }
+                disabled={submitting}
+                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Lower = appears first. Use 10, 20, 30… to leave room for later inserts.
+              </p>
+            </div>
+          </div>
+
+          {/* Areas of expertise */}
+          <FieldBlock
+            label="Areas of expertise"
+            checked={form.include_areas_of_expertise}
+            onToggle={() =>
+              setField(
+                "include_areas_of_expertise",
+                !form.include_areas_of_expertise
+              )
+            }
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.areas_of_expertise_items}
+              onChange={(items) =>
+                setField("areas_of_expertise_items", items)
+              }
+              disabled={submitting}
+              placeholder="e.g. Public Health, Monitoring & Evaluation"
+            />
+          </FieldBlock>
+
+          {/* Technical skills */}
+          <FieldBlock
+            label="Technical skills"
+            checked={form.include_technical_skills}
+            onToggle={() =>
+              setField(
+                "include_technical_skills",
+                !form.include_technical_skills
+              )
+            }
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.technical_skills_items}
+              onChange={(items) =>
+                setField("technical_skills_items", items)
+              }
+              disabled={submitting}
+              placeholder="e.g. SPSS, R, Python, Power BI"
+            />
+          </FieldBlock>
+
+          {/* Languages */}
+          <FieldBlock
+            label="Languages"
+            checked={form.include_languages}
+            onToggle={() =>
+              setField("include_languages", !form.include_languages)
+            }
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.languages_items}
+              onChange={(items) => setField("languages_items", items)}
+              disabled={submitting}
+              placeholder="e.g. English, Chichewa, Tumbuka"
+            />
+          </FieldBlock>
+
+          {/* Research interests */}
+          <FieldBlock
+            label="Research interests"
+            checked={form.include_research_interests}
+            onToggle={() =>
+              setField(
+                "include_research_interests",
+                !form.include_research_interests
+              )
+            }
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.research_interests_items}
+              onChange={(items) =>
+                setField("research_interests_items", items)
+              }
+              disabled={submitting}
+              placeholder="e.g. Health systems strengthening, Maternal health"
+            />
+          </FieldBlock>
+
+          {/* Certifications */}
+          <FieldBlock
+            label="Certifications & memberships"
+            checked={form.include_certifications}
+            onToggle={() =>
+              setField(
+                "include_certifications",
+                !form.include_certifications
+              )
+            }
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.certifications_items}
+              onChange={(items) =>
+                setField("certifications_items", items)
+              }
+              disabled={submitting}
+              placeholder="e.g. M&E Professional Certification, 2019"
+            />
+          </FieldBlock>
+
+          {/* Awards */}
+          <FieldBlock
+            label="Awards & honours"
+            checked={form.include_awards}
+            onToggle={() => setField("include_awards", !form.include_awards)}
+            disabled={submitting}
+          >
+            <SimpleListBuilder
+              items={form.awards_items}
+              onChange={(items) => setField("awards_items", items)}
+              disabled={submitting}
+              placeholder="e.g. Best Research Paper Award, 2022"
+            />
+          </FieldBlock>
+
           {/* Education */}
           <FieldBlock
             label="Education"
@@ -528,6 +889,87 @@ export default function TeamPage() {
               separate blocks.
             </p>
           </FieldBlock>
+
+          {/* Publications */}
+          <FieldBlock
+            label="Publications"
+            checked={form.include_publications}
+            onToggle={() =>
+              setField("include_publications", !form.include_publications)
+            }
+            disabled={submitting}
+          >
+            <ListBuilder
+              items={form.publications_items}
+              onChange={(items) => setField("publications_items", items)}
+              disabled={submitting}
+              placeholder="e.g. Mkandawire J. et al. (2023). Title. Journal."
+            />
+          </FieldBlock>
+
+          {/* Contact info */}
+          <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+            <p className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">
+              Contact
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldBlock
+                label="Email"
+                checked={form.include_email}
+                onToggle={() =>
+                  setField("include_email", !form.include_email)
+                }
+                disabled={submitting}
+              >
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setField("email", e.target.value)}
+                  disabled={submitting}
+                  placeholder="name@investinknowledge.mw"
+                  className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </FieldBlock>
+
+              <FieldBlock
+                label="Phone"
+                checked={form.include_phone}
+                onToggle={() =>
+                  setField("include_phone", !form.include_phone)
+                }
+                disabled={submitting}
+              >
+                <input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setField("phone", e.target.value)}
+                  disabled={submitting}
+                  placeholder="+265 (0) 888 000 000"
+                  className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </FieldBlock>
+
+              <div className="sm:col-span-2">
+                <FieldBlock
+                  label="Location"
+                  checked={form.include_location}
+                  onToggle={() =>
+                    setField("include_location", !form.include_location)
+                  }
+                  disabled={submitting}
+                >
+                  <input
+                    type="text"
+                    value={form.location}
+                    onChange={(e) => setField("location", e.target.value)}
+                    disabled={submitting}
+                    placeholder="Zomba, Malawi"
+                    className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </FieldBlock>
+              </div>
+            </div>
+          </div>
 
           {/* Facebook */}
           <FieldBlock
@@ -578,23 +1020,6 @@ export default function TeamPage() {
               onChange={(v) => setField("x_username", v)}
               disabled={submitting}
               placeholder="jamesm"
-            />
-          </FieldBlock>
-
-          {/* Publications */}
-          <FieldBlock
-            label="Publications"
-            checked={form.include_publications}
-            onToggle={() =>
-              setField("include_publications", !form.include_publications)
-            }
-            disabled={submitting}
-          >
-            <ListBuilder
-              items={form.publications_items}
-              onChange={(items) => setField("publications_items", items)}
-              disabled={submitting}
-              placeholder="e.g. Mkandawire J. et al. (2023). Title. Journal."
             />
           </FieldBlock>
 
@@ -698,7 +1123,7 @@ export default function TeamPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, title, education, experience…"
+              placeholder="Search by name, title, expertise, skills…"
               className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
@@ -727,6 +1152,8 @@ export default function TeamPage() {
               <option value="education">Has education</option>
               <option value="experience">Has bio</option>
               <option value="publications">Has publications</option>
+              <option value="expertise">Has expertise</option>
+              <option value="skills">Has skills</option>
               <option value="socials">Has social links</option>
               <option value="none">No content</option>
             </select>
@@ -790,9 +1217,10 @@ export default function TeamPage() {
               <table className="w-full text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
                   <tr>
+                    <th className="px-4 py-3 w-16">#</th>
                     <th className="px-4 py-3">Member</th>
+                    <th className="px-4 py-3">Role</th>
                     <th className="px-4 py-3">Sections</th>
-                    <th className="px-4 py-3">Socials</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
@@ -811,7 +1239,7 @@ export default function TeamPage() {
             </div>
           </div>
 
-          {/* Mobile cards (below md) */}
+          {/* Mobile cards */}
           <div className="space-y-3 md:hidden">
             {filteredMembers.map((m) => (
               <MemberMobileCard
@@ -843,10 +1271,13 @@ function MemberRow({
 }) {
   const photoSrc = mediaUrl(member.photo);
   const badges = getBadges(member);
-  const socials = getSocials(member);
 
   return (
     <tr className="transition hover:bg-slate-50 dark:hover:bg-slate-800/40">
+      <td className="px-4 py-3 text-xs font-semibold text-slate-400 dark:text-slate-500">
+        {member.display_order}
+      </td>
+
       <td className="px-4 py-3">
         <div className="flex items-center gap-3">
           <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-slate-100 ring-2 ring-slate-100 dark:bg-slate-800 dark:ring-slate-800">
@@ -877,6 +1308,12 @@ function MemberRow({
       </td>
 
       <td className="px-4 py-3">
+        <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          {member.role_category_display}
+        </span>
+      </td>
+
+      <td className="px-4 py-3">
         {badges.length === 0 ? (
           <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
         ) : (
@@ -889,28 +1326,6 @@ function MemberRow({
               >
                 {b.label}
               </span>
-            ))}
-          </div>
-        )}
-      </td>
-
-      <td className="px-4 py-3">
-        {socials.length === 0 ? (
-          <span className="text-xs text-slate-400 dark:text-slate-500">—</span>
-        ) : (
-          <div className="flex items-center gap-1">
-            {socials.map((s) => (
-              <a
-                key={s.key}
-                href={s.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={s.label}
-                title={`${s.label}: ${s.href}`}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[#0072CE] hover:text-white dark:text-slate-400 dark:hover:bg-blue-600 dark:hover:text-white"
-              >
-                {s.icon}
-              </a>
             ))}
           </div>
         )}
@@ -957,7 +1372,6 @@ function MemberMobileCard({
 }) {
   const photoSrc = mediaUrl(member.photo);
   const badges = getBadges(member);
-  const socials = getSocials(member);
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -978,15 +1392,23 @@ function MemberMobileCard({
         </div>
 
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
-            {member.full_name}
-          </h3>
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+              {member.full_name}
+            </h3>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              #{member.display_order}
+            </span>
+          </div>
           {member.position_title && (
             <p className="truncate text-xs font-medium uppercase tracking-wide text-[#E31E24]">
               {member.position_title}
             </p>
           )}
-          <div className="mt-1.5">
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              {member.role_category_display}
+            </span>
             <StatusPill active={member.is_active} size="xs" />
           </div>
         </div>
@@ -1005,29 +1427,6 @@ function MemberMobileCard({
               >
                 {b.label}
               </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {socials.length > 0 && (
-        <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Social links
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {socials.map((s) => (
-              <a
-                key={s.key}
-                href={s.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={s.label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-[#0072CE] hover:bg-[#0072CE] hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:bg-blue-600"
-              >
-                {s.icon}
-                {s.label}
-              </a>
             ))}
           </div>
         </div>
@@ -1057,6 +1456,67 @@ function MemberMobileCard({
 
 function getBadges(member: TeamMember) {
   const badges: { label: string; color: string; title: string }[] = [];
+
+  if (
+    member.include_areas_of_expertise &&
+    member.areas_of_expertise_items.length > 0
+  ) {
+    badges.push({
+      label: `Expertise (${member.areas_of_expertise_items.length})`,
+      color:
+        "bg-[#0072CE]/10 text-[#003B7A] dark:bg-blue-500/20 dark:text-blue-300",
+      title: member.areas_of_expertise_items.map((i) => i.text).join("\n"),
+    });
+  }
+  if (
+    member.include_technical_skills &&
+    member.technical_skills_items.length > 0
+  ) {
+    badges.push({
+      label: `Skills (${member.technical_skills_items.length})`,
+      color:
+        "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
+      title: member.technical_skills_items.map((i) => i.text).join("\n"),
+    });
+  }
+  if (member.include_languages && member.languages_items.length > 0) {
+    badges.push({
+      label: `Languages (${member.languages_items.length})`,
+      color:
+        "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300",
+      title: member.languages_items.map((i) => i.text).join("\n"),
+    });
+  }
+  if (
+    member.include_research_interests &&
+    member.research_interests_items.length > 0
+  ) {
+    badges.push({
+      label: `Research (${member.research_interests_items.length})`,
+      color:
+        "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300",
+      title: member.research_interests_items.map((i) => i.text).join("\n"),
+    });
+  }
+  if (
+    member.include_certifications &&
+    member.certifications_items.length > 0
+  ) {
+    badges.push({
+      label: `Certs (${member.certifications_items.length})`,
+      color:
+        "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+      title: member.certifications_items.map((i) => i.text).join("\n"),
+    });
+  }
+  if (member.include_awards && member.awards_items.length > 0) {
+    badges.push({
+      label: `Awards (${member.awards_items.length})`,
+      color:
+        "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/20 dark:text-yellow-300",
+      title: member.awards_items.map((i) => i.text).join("\n"),
+    });
+  }
   if (member.include_education && member.education_items.length > 0) {
     badges.push({
       label: `Education (${member.education_items.length})`,
@@ -1076,7 +1536,10 @@ function getBadges(member: TeamMember) {
       title: member.relevant_experience.slice(0, 300),
     });
   }
-  if (member.include_publications && member.publications_items.length > 0) {
+  if (
+    member.include_publications &&
+    member.publications_items.length > 0
+  ) {
     badges.push({
       label: `Publications (${member.publications_items.length})`,
       color:
@@ -1085,54 +1548,6 @@ function getBadges(member: TeamMember) {
     });
   }
   return badges;
-}
-
-function getSocials(member: TeamMember) {
-  const socials: {
-    key: string;
-    href: string;
-    label: string;
-    icon: React.ReactNode;
-  }[] = [];
-  if (member.include_facebook && member.facebook_url) {
-    socials.push({
-      key: "fb",
-      href: member.facebook_url,
-      label: "Facebook",
-      icon: (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M9 8H7a2 2 0 0 0-2 2v2h4v6h2v-6h2.5l.5-2H11v-1.5c0-.6.4-1 1-1h2V4h-2c-1.7 0-3 1.3-3 3v1z" />
-        </svg>
-      ),
-    });
-  }
-  if (member.include_linkedin && member.linkedin_url) {
-    socials.push({
-      key: "li",
-      href: member.linkedin_url,
-      label: "LinkedIn",
-      icon: (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="3" y="9" width="3" height="9" />
-          <circle cx="4.5" cy="5" r="1.5" />
-          <path d="M11 9v9h3v-5c0-1.4.8-2.5 2-2.5s2 1.1 2 2.5v5h3v-6c0-2.5-1.6-4-4-4-1.2 0-2.4.6-3 1.5V9h-3z" />
-        </svg>
-      ),
-    });
-  }
-  if (member.include_x && member.x_url) {
-    socials.push({
-      key: "x",
-      href: member.x_url,
-      label: "X",
-      icon: (
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M4 4l7.5 9.5L4.5 20H7l5.5-5.4L16.7 20H20l-7.8-9.9L19.5 4H17l-5 5L8.3 4H4z" />
-        </svg>
-      ),
-    });
-  }
-  return socials;
 }
 
 function StatusPill({
@@ -1244,7 +1659,7 @@ function SocialInput({
 }
 
 // ============================================================
-// ListBuilder
+// ListBuilder (bullet/number capable — for education/publications)
 // ============================================================
 
 function ListBuilder({
@@ -1397,6 +1812,139 @@ function ListBuilder({
         onClick={add}
         disabled={disabled}
         className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-[#0072CE] hover:bg-[#eef5fc] hover:text-[#003B7A] active:scale-[0.98] sm:w-auto sm:py-1.5 dark:border-slate-700 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
+      >
+        <svg
+          className="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path strokeLinecap="round" d="M12 5v14M5 12h14" />
+        </svg>
+        Add item
+      </button>
+    </div>
+  );
+}
+
+// ============================================================
+// SimpleListBuilder (text-only — for expertise, skills, languages etc.)
+// ============================================================
+
+function SimpleListBuilder({
+  items,
+  onChange,
+  disabled,
+  placeholder,
+}: {
+  items: SimpleItem[];
+  onChange: (items: SimpleItem[]) => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  function update(i: number, text: string) {
+    onChange(items.map((it, idx) => (idx === i ? { text } : it)));
+  }
+  function add() {
+    onChange([...items, { text: "" }]);
+  }
+  function remove(i: number) {
+    onChange(items.filter((_, idx) => idx !== i));
+  }
+  function move(i: number, dir: -1 | 1) {
+    const j = i + dir;
+    if (j < 0 || j >= items.length) return;
+    const next = [...items];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  }
+
+  return (
+    <div className="space-y-2">
+      {items.length === 0 && (
+        <p className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-400 dark:border-slate-700">
+          No items yet — click &quot;Add item&quot; to start.
+        </p>
+      )}
+
+      {items.map((item, idx) => (
+        <div key={idx} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={item.text}
+            onChange={(e) => update(idx, e.target.value)}
+            disabled={disabled}
+            placeholder={placeholder}
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <button
+            type="button"
+            onClick={() => move(idx, -1)}
+            disabled={disabled || idx === 0}
+            title="Move up"
+            className="flex h-7 w-7 items-center justify-center rounded text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:hover:bg-slate-800"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 15l6-6 6 6"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => move(idx, 1)}
+            disabled={disabled || idx === items.length - 1}
+            title="Move down"
+            className="flex h-7 w-7 items-center justify-center rounded text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:hover:bg-slate-800"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 9l6 6 6-6"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => remove(idx)}
+            disabled={disabled}
+            title="Remove"
+            className="flex h-7 w-7 items-center justify-center rounded text-slate-400 transition hover:bg-red-50 hover:text-[#b91c1c] dark:hover:bg-red-950/30"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" d="M6 6l12 12M6 18L18 6" />
+            </svg>
+          </button>
+        </div>
+      ))}
+
+      <button
+        type="button"
+        onClick={add}
+        disabled={disabled}
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-[#0072CE] hover:bg-[#eef5fc] hover:text-[#003B7A] active:scale-[0.98] sm:w-auto sm:py-1.5 dark:border-slate-700 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:bg-blue-950/30 dark:hover:text-blue-300"
       >
         <svg
           className="h-3.5 w-3.5"

@@ -4,6 +4,7 @@ import {
   FormEvent,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { apiFetch } from "@/lib/api";
@@ -48,6 +49,7 @@ type JobPosition = {
   closing_date: string | null;
   how_to_apply: string;
   contact_email: string;
+  application_email?: string;
   featured: boolean;
   is_active: boolean;
   display_order: number;
@@ -116,14 +118,21 @@ const EMPLOYMENT_TYPES: { value: EmploymentType; label: string }[] = [
 ];
 
 const DEPT_STYLES: Record<string, string> = {
-  research: "bg-[#0072CE]/10 text-[#003B7A] dark:bg-blue-500/20 dark:text-blue-300",
-  programs: "bg-[#7AB800]/15 text-[#3d5a00] dark:bg-green-500/20 dark:text-green-300",
-  operations: "bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300",
-  finance: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-  admin: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  communications: "bg-pink-100 text-pink-800 dark:bg-pink-500/20 dark:text-pink-300",
+  research:
+    "bg-[#0072CE]/10 text-[#003B7A] dark:bg-blue-500/20 dark:text-blue-300",
+  programs:
+    "bg-[#7AB800]/15 text-[#3d5a00] dark:bg-green-500/20 dark:text-green-300",
+  operations:
+    "bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300",
+  finance:
+    "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
+  admin:
+    "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  communications:
+    "bg-pink-100 text-pink-800 dark:bg-pink-500/20 dark:text-pink-300",
   it: "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300",
-  other: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  other:
+    "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
 };
 
 const TYPE_STYLES: Record<string, string> = {
@@ -135,14 +144,47 @@ const TYPE_STYLES: Record<string, string> = {
   consultant: "bg-slate-700 text-white",
 };
 
-function daysUntil(iso: string | null): number | null {
+// ============================================================
+// Date helpers — all YYYY-MM-DD handling stays in local time
+// to avoid the classic UTC off-by-one shift for western users.
+// ============================================================
+
+/** Parse an ISO date (YYYY-MM-DD or full ISO string) into a local Date. */
+function parseLocalDate(iso: string | null): Date | null {
   if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return null;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function daysUntil(iso: string | null): number | null {
+  const date = parseLocalDate(iso);
+  if (!date) return null;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  d.setHours(0, 0, 0, 0);
-  return Math.ceil((d.getTime() - today.getTime()) / 86400000);
+  date.setHours(0, 0, 0, 0);
+  return Math.ceil((date.getTime() - today.getTime()) / 86400000);
+}
+
+/** Produce a YYYY-MM-DD string `offsetDays` from today (local time). */
+function formatLocalDate(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Format an ISO date string for display in local time. */
+function formatIsoDate(
+  iso: string | null,
+  opts?: Intl.DateTimeFormatOptions
+): string {
+  const date = parseLocalDate(iso);
+  if (!date) return iso || "";
+  return date.toLocaleDateString(undefined, opts);
 }
 
 // ============================================================
@@ -160,6 +202,10 @@ export default function CareersPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<JobPosition | null>(null);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
+
+  /** Job currently being viewed in the detail modal. */
+  const [viewing, setViewing] = useState<JobPosition | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [scrollTrigger, setScrollTrigger] = useState(0);
@@ -216,6 +262,22 @@ export default function CareersPage() {
       if (timer) clearTimeout(timer);
     };
   }, [formOpen, scrollTrigger]);
+
+  // ---------- modal: ESC to close, body scroll lock, focus ----------
+  useEffect(() => {
+    if (!viewing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setViewing(null);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => modalRef.current?.focus());
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [viewing]);
 
   // ---------- derived ----------
   const filtered = useMemo(() => {
@@ -280,10 +342,14 @@ export default function CareersPage() {
       positions_available: String(p.positions_available ?? 1),
       summary: p.summary || "",
       description: p.description || "",
-      responsibilities: (p.responsibilities || []).map((r) => r.text).join("\n"),
+      responsibilities: (p.responsibilities || [])
+        .map((r) => r.text)
+        .join("\n"),
       requirements: (p.requirements || []).map((r) => r.text).join("\n"),
       nice_to_have: (p.nice_to_have || []).map((r) => r.text).join("\n"),
       salary_range: p.salary_range || "",
+      // If a legacy job has no closing date, leave the field empty so
+      // the admin is forced to pick one before saving.
       closing_date: p.closing_date || "",
       how_to_apply: p.how_to_apply || "",
       contact_email: p.contact_email || "",
@@ -304,6 +370,9 @@ export default function CareersPage() {
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+    // Clear the banner error as soon as the user edits any field,
+    // so stale validation messages don't stick around.
+    if (error) setError(null);
   }
 
   function linesToJson(raw: string): string {
@@ -319,8 +388,13 @@ export default function CareersPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
     if (!form.title.trim()) {
       setError("Title is required.");
+      return;
+    }
+    if (!form.closing_date) {
+      setError("Closing date is required. Please pick a date.");
       return;
     }
 
@@ -336,7 +410,7 @@ export default function CareersPage() {
     fd.append("requirements", linesToJson(form.requirements));
     fd.append("nice_to_have", linesToJson(form.nice_to_have));
     fd.append("salary_range", form.salary_range.trim());
-    fd.append("closing_date", form.closing_date || "");
+    fd.append("closing_date", form.closing_date);
     fd.append("how_to_apply", form.how_to_apply);
     fd.append("contact_email", form.contact_email.trim());
     fd.append("featured", form.featured ? "true" : "false");
@@ -373,10 +447,30 @@ export default function CareersPage() {
     if (!ok) return;
     try {
       await apiFetch(`/api/careers/${p.id}/`, { method: "DELETE" });
+      if (viewing?.id === p.id) setViewing(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete.");
     }
+  }
+
+  /** Inline preview line under the closing date field. */
+  function closingDateSummary(): string | null {
+    if (!form.closing_date) return null;
+    const d = daysUntil(form.closing_date);
+    const dateStr = formatIsoDate(form.closing_date, {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+    if (d === null) return `Closes on ${dateStr}`;
+    if (d < 0)
+      return `Closed on ${dateStr} (${Math.abs(d)} day${
+        Math.abs(d) === 1 ? "" : "s"
+      } ago)`;
+    if (d === 0) return `Closes today (${dateStr})`;
+    return `Closes on ${dateStr} · ${d} day${d === 1 ? "" : "s"} from today`;
   }
 
   // ============================================================
@@ -432,8 +526,18 @@ export default function CareersPage() {
             onClick={openCreate}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E31E24] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#E31E24]/20 transition hover:bg-[#c4161c] focus:outline-none focus:ring-4 focus:ring-[#E31E24]/30 active:scale-[0.98] sm:py-2"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4v16m8-8H4"
+              />
             </svg>
             New position
           </button>
@@ -454,6 +558,7 @@ export default function CareersPage() {
         <form
           id="career-form"
           onSubmit={handleSubmit}
+          noValidate
           className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7"
         >
           <div className="flex items-center justify-between">
@@ -482,7 +587,10 @@ export default function CareersPage() {
               Role overview
             </h3>
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="career-title-input"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
                 Position title <span className="text-[#E31E24]">*</span>
               </label>
               <input
@@ -558,10 +666,14 @@ export default function CareersPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="career-location"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
                 Location
               </label>
               <input
+                id="career-location"
                 type="text"
                 value={form.location}
                 onChange={(e) => setField("location", e.target.value)}
@@ -623,7 +735,9 @@ export default function CareersPage() {
                 value={form.responsibilities}
                 onChange={(e) => setField("responsibilities", e.target.value)}
                 disabled={submitting}
-                placeholder={"Coordinate program activities in the field\nPrepare quarterly reports\nEngage with partner organisations"}
+                placeholder={
+                  "Coordinate program activities in the field\nPrepare quarterly reports\nEngage with partner organisations"
+                }
                 className="block w-full resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -639,7 +753,9 @@ export default function CareersPage() {
                 value={form.requirements}
                 onChange={(e) => setField("requirements", e.target.value)}
                 disabled={submitting}
-                placeholder={"Bachelor's degree in a relevant field\n3+ years of experience in program management\nExcellent written and spoken English"}
+                placeholder={
+                  "Bachelor's degree in a relevant field\n3+ years of experience in program management\nExcellent written and spoken English"
+                }
                 className="block w-full resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -655,7 +771,9 @@ export default function CareersPage() {
                 value={form.nice_to_have}
                 onChange={(e) => setField("nice_to_have", e.target.value)}
                 disabled={submitting}
-                placeholder={"Experience with donor-funded projects\nFluency in Chichewa"}
+                placeholder={
+                  "Experience with donor-funded projects\nFluency in Chichewa"
+                }
                 className="block w-full resize-y rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -666,41 +784,102 @@ export default function CareersPage() {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Logistics
             </h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Salary range{" "}
-                  <span className="font-normal text-slate-400">(optional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={form.salary_range}
-                  onChange={(e) => setField("salary_range", e.target.value)}
-                  disabled={submitting}
-                  maxLength={100}
-                  placeholder="e.g. Negotiable"
-                  className="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Closing date{" "}
-                  <span className="font-normal text-slate-400">(optional)</span>
-                </label>
-                <input
-                  type="date"
-                  value={form.closing_date}
-                  onChange={(e) => setField("closing_date", e.target.value)}
-                  disabled={submitting}
-                  className="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-            </div>
+
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="career-salary-range"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                Salary range{" "}
+                <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                id="career-salary-range"
+                type="text"
+                value={form.salary_range}
+                onChange={(e) => setField("salary_range", e.target.value)}
+                disabled={submitting}
+                maxLength={100}
+                placeholder="e.g. Negotiable"
+                className="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            {/* Closing date — required, with native picker + quick picks */}
+            <div>
+              <label
+                htmlFor="career-closing-date"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                Closing date <span className="text-[#E31E24]">*</span>
+              </label>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  id="career-closing-date"
+                  type="date"
+                  required
+                  value={form.closing_date}
+                  onChange={(e) =>
+                    setField("closing_date", e.target.value)
+                  }
+                  disabled={submitting}
+                  aria-describedby="career-closing-date-hint"
+                  className="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#0072CE] focus:ring-4 focus:ring-[#0072CE]/15 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 sm:w-56"
+                />
+
+                {/* Quick picks */}
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setField("closing_date", formatLocalDate(7))
+                    }
+                    disabled={submitting}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    +1 week
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setField("closing_date", formatLocalDate(14))
+                    }
+                    disabled={submitting}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    +2 weeks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setField("closing_date", formatLocalDate(30))
+                    }
+                    disabled={submitting}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    +30 days
+                  </button>
+                </div>
+              </div>
+
+              <p
+                id="career-closing-date-hint"
+                className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400"
+              >
+                {closingDateSummary() ?? "Pick a date for when applications close."}
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="career-contact-email"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
                 Contact email for applications
               </label>
               <input
+                id="career-contact-email"
                 type="email"
                 value={form.contact_email}
                 onChange={(e) => setField("contact_email", e.target.value)}
@@ -710,13 +889,17 @@ export default function CareersPage() {
               />
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor="career-how-to-apply"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
                 How to apply{" "}
                 <span className="font-normal text-slate-400">
                   (optional instructions)
                 </span>
               </label>
               <textarea
+                id="career-how-to-apply"
                 rows={3}
                 value={form.how_to_apply}
                 onChange={(e) => setField("how_to_apply", e.target.value)}
@@ -808,7 +991,11 @@ export default function CareersPage() {
               className="flex items-center justify-center gap-2 rounded-lg bg-[#E31E24] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#E31E24]/20 transition hover:bg-[#c4161c] focus:outline-none focus:ring-4 focus:ring-[#E31E24]/30 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 sm:py-2"
             >
               {submitting && (
-                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                <svg
+                  className="h-4 w-4 animate-spin"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                >
                   <circle
                     className="opacity-25"
                     cx="12"
@@ -838,9 +1025,19 @@ export default function CareersPage() {
       <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="relative">
           <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+            >
               <circle cx="11" cy="11" r="7" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="m20 20-3.5-3.5" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m20 20-3.5-3.5"
+              />
             </svg>
           </span>
           <input
@@ -935,7 +1132,13 @@ export default function CareersPage() {
       ) : positions.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center dark:border-slate-700 dark:bg-slate-900">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#0072CE]/10 text-[#0072CE] dark:bg-blue-500/20 dark:text-blue-300">
-            <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
+            <svg
+              className="h-7 w-7"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -953,8 +1156,18 @@ export default function CareersPage() {
             onClick={openCreate}
             className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#E31E24] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-[#E31E24]/20 transition hover:bg-[#c4161c]"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4v16m8-8H4"
+              />
             </svg>
             New position
           </button>
@@ -977,10 +1190,350 @@ export default function CareersPage() {
             <JobCard
               key={p.id}
               position={p}
-              onEdit={() => openEdit(p)}
-              onDelete={() => handleDelete(p)}
+              onView={() => setViewing(p)}
             />
           ))}
+        </div>
+      )}
+
+      {/* ---------- Detail modal ---------- */}
+      {viewing && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => setViewing(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${viewing.title} — job details`}
+        >
+          <div
+            ref={modalRef}
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none dark:bg-slate-900"
+          >
+            {/* Header */}
+            <div className="flex items-start gap-4 border-b border-slate-200 p-5 dark:border-slate-800">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#003B7A] to-[#0072CE] text-white shadow-md shadow-[#003B7A]/25 ring-1 ring-inset ring-white/10">
+                <svg
+                  className="h-7 w-7"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"
+                  />
+                </svg>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-bold leading-snug text-slate-900 dark:text-slate-100">
+                  {viewing.title}
+                </h2>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      DEPT_STYLES[viewing.department] || DEPT_STYLES.other
+                    }`}
+                  >
+                    {viewing.department_display}
+                  </span>
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      TYPE_STYLES[viewing.employment_type] ||
+                      TYPE_STYLES.full_time
+                    }`}
+                  >
+                    {viewing.employment_type_display}
+                  </span>
+                  {viewing.featured && (
+                    <span className="inline-block rounded-full bg-[#E31E24] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                      Featured
+                    </span>
+                  )}
+                  {viewing.is_active ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#7AB800]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#3d5a00] dark:bg-green-500/20 dark:text-green-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#7AB800]" />
+                      Published
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      Draft
+                    </span>
+                  )}
+                  {viewing.closing_date && (() => {
+                    const d = daysUntil(viewing.closing_date);
+                    if (d === null || d < 0) return null;
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                          d <= 14
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        {d === 0 ? "Closes today" : `Closes in ${d}d`}
+                      </span>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label="Close details"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 6l12 12M6 18L18 6"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            {/* Body (scrollable) */}
+            <div className="flex-1 overflow-y-auto p-5">
+              <div className="space-y-6">
+                {viewing.summary && (
+                  <div>
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Summary
+                    </h3>
+                    <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                      {viewing.summary}
+                    </p>
+                  </div>
+                )}
+
+                {viewing.description && (
+                  <div>
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Description
+                    </h3>
+                    <div className="space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                      {viewing.description
+                        .split(/\n\s*\n/)
+                        .filter((para) => para.trim())
+                        .map((para, i) => (
+                          <p key={i} className="whitespace-pre-line">
+                            {para}
+                          </p>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {viewing.responsibilities?.length > 0 && (
+                  <div>
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Responsibilities
+                    </h3>
+                    <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                      {viewing.responsibilities.map((item, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0072CE]" />
+                          <span>{item.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {viewing.requirements?.length > 0 && (
+                  <div>
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Requirements
+                    </h3>
+                    <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                      {viewing.requirements.map((item, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#003B7A]" />
+                          <span>{item.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {viewing.nice_to_have?.length > 0 && (
+                  <div>
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Nice to have
+                    </h3>
+                    <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                      {viewing.nice_to_have.map((item, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                          <span>{item.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Details
+                  </h3>
+                  <dl className="grid gap-4 sm:grid-cols-2">
+                    {viewing.location && (
+                      <div>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          Location
+                        </dt>
+                        <dd className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                          {viewing.location}
+                        </dd>
+                      </div>
+                    )}
+
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                        Positions available
+                      </dt>
+                      <dd className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                        {viewing.positions_available}
+                      </dd>
+                    </div>
+
+                    {viewing.salary_range && (
+                      <div>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          Salary range
+                        </dt>
+                        <dd className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                          {viewing.salary_range}
+                        </dd>
+                      </div>
+                    )}
+
+                    {viewing.closing_date && (
+                      <div>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          Closing date
+                        </dt>
+                        <dd className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                          {formatIsoDate(viewing.closing_date, {
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                          })}
+                        </dd>
+                      </div>
+                    )}
+
+                    {viewing.contact_email && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          Contact email
+                        </dt>
+                        <dd className="mt-0.5 text-sm">
+                          <a
+                            href={`mailto:${viewing.contact_email}`}
+                            className="text-[#0072CE] hover:underline dark:text-blue-400"
+                          >
+                            {viewing.contact_email}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+
+                    {viewing.how_to_apply && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                          How to apply
+                        </dt>
+                        <dd className="mt-0.5 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
+                          {viewing.how_to_apply}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+
+                <div className="border-t border-slate-100 pt-4 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                  Created{" "}
+                  {new Date(viewing.created_at).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })}{" "}
+                  · Last updated{" "}
+                  {new Date(viewing.updated_at).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <button
+                type="button"
+                onClick={() => handleDelete(viewing)}
+                className="rounded-lg border border-[#E31E24]/30 px-4 py-2 text-xs font-medium text-[#b91c1c] transition hover:bg-[#E31E24]/5 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-950/30"
+              >
+                Delete position
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setViewing(null)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = viewing;
+                    setViewing(null);
+                    openEdit(p);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0072CE] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#005ba3] focus:outline-none focus:ring-4 focus:ring-[#0072CE]/30"
+                >
+                  <svg
+                    className="h-3.5 w-3.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+                    />
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+                    />
+                  </svg>
+                  Edit position
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -993,15 +1546,12 @@ export default function CareersPage() {
 
 function JobCard({
   position,
-  onEdit,
-  onDelete,
+  onView,
 }: {
   position: JobPosition;
-  onEdit: () => void;
-  onDelete: () => void;
+  onView: () => void;
 }) {
-  const deptStyle =
-    DEPT_STYLES[position.department] || DEPT_STYLES.other;
+  const deptStyle = DEPT_STYLES[position.department] || DEPT_STYLES.other;
   const typeStyle =
     TYPE_STYLES[position.employment_type] || TYPE_STYLES.full_time;
 
@@ -1011,14 +1561,14 @@ function JobCard({
 
   return (
     <article
-      className={`group flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg dark:bg-slate-900 ${
+      onClick={onView}
+      className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-[#0072CE]/40 dark:bg-slate-900 ${
         position.featured
           ? "border-[#E31E24]/40 dark:border-red-500/40"
           : "border-slate-200 dark:border-slate-800"
       }`}
     >
       <div className="p-5">
-        {/* Header row */}
         <div className="flex items-start gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#003B7A] to-[#0072CE] text-white shadow-md shadow-[#003B7A]/25 ring-1 ring-inset ring-white/10">
             <svg
@@ -1027,6 +1577,7 @@ function JobCard({
               fill="none"
               stroke="currentColor"
               strokeWidth={1.8}
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -1066,14 +1617,12 @@ function JobCard({
           </div>
         </div>
 
-        {/* Summary */}
         {position.summary && (
           <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {position.summary}
           </p>
         )}
 
-        {/* Meta */}
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
           {position.location && (
             <span className="inline-flex items-center gap-1">
@@ -1083,6 +1632,7 @@ function JobCard({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={1.8}
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -1102,6 +1652,7 @@ function JobCard({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={1.8}
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
@@ -1120,6 +1671,7 @@ function JobCard({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={1.8}
+                aria-hidden="true"
               >
                 <circle cx="12" cy="12" r="9" />
                 <path
@@ -1133,7 +1685,6 @@ function JobCard({
           )}
         </div>
 
-        {/* Closing date indicator */}
         {position.closing_date && (
           <div className="mt-3">
             {closed ? (
@@ -1144,6 +1695,7 @@ function JobCard({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}
+                  aria-hidden="true"
                 >
                   <circle cx="12" cy="12" r="9" />
                   <path strokeLinecap="round" d="M9 9l6 6M9 15l6-6" />
@@ -1158,6 +1710,7 @@ function JobCard({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}
+                  aria-hidden="true"
                 >
                   <circle cx="12" cy="12" r="9" />
                   <path
@@ -1176,12 +1729,13 @@ function JobCard({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}
+                  aria-hidden="true"
                 >
                   <rect x="3" y="5" width="18" height="16" rx="2" />
                   <path strokeLinecap="round" d="M8 3v4M16 3v4M3 11h18" />
                 </svg>
                 Closes{" "}
-                {new Date(position.closing_date).toLocaleDateString(undefined, {
+                {formatIsoDate(position.closing_date, {
                   month: "short",
                   day: "numeric",
                 })}
@@ -1191,7 +1745,6 @@ function JobCard({
         )}
       </div>
 
-      {/* Footer */}
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
         {position.is_active ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7AB800]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#3d5a00] dark:bg-green-500/20 dark:text-green-300">
@@ -1205,22 +1758,30 @@ function JobCard({
           </span>
         )}
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#0072CE] transition hover:bg-[#0072CE]/10 focus:outline-none focus:ring-2 focus:ring-[#0072CE]/40 dark:text-blue-400"
+        >
+          View details
+          <svg
+            className="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            aria-hidden="true"
           >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="rounded-md border border-[#E31E24]/30 px-2.5 py-1 text-xs font-medium text-[#b91c1c] transition hover:bg-[#E31E24]/5 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-950/30"
-          >
-            Delete
-          </button>
-        </div>
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M5 12h14M13 6l6 6-6 6"
+            />
+          </svg>
+        </button>
       </div>
     </article>
   );

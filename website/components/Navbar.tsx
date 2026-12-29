@@ -10,8 +10,8 @@ import { usePathname } from "next/navigation";
 /* ------------------------------------------------------------------ */
 
 const CONTACT = {
-  phone: "+265888370081", // tel: format
-  phoneDisplay: "+265 (0) 888 370 081", // what visitors see
+  phone: "+265888370081",
+  phoneDisplay: "+265 (0) 888 370 081",
   email: "admin@investinknowledge.mw",
   location: "Zomba, Malawi",
 } as const;
@@ -19,11 +19,19 @@ const CONTACT = {
 const SOCIAL_LINKS = [
   { href: "#", label: "Facebook", icon: "bi-facebook" },
   { href: "#", label: "LinkedIn", icon: "bi-linkedin" },
-  // { href: "#", label: "Twitter / X", icon: "bi-twitter-x" },
 ] as const;
 
 /* ------------------------------------------------------------------ */
 /* Navigation groups                                                  */
+/*                                                                     */
+/* Icon notes:                                                        */
+/* - `bi-handshake` does NOT exist in Bootstrap Icons → replaced       */
+/* - `bi-globe2` was added in a later version → replaced with          */
+/*   `bi-globe` which exists since v1.0.0 and works everywhere.        */
+/*                                                                     */
+/* Careers was moved from "About" → "Get Involved" because            */
+/* "Join the mission" is the Get Involved eyebrow and careers is the   */
+/* most direct way to join.                                            */
 /* ------------------------------------------------------------------ */
 
 type NavChild = {
@@ -57,12 +65,6 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Our Team",
         icon: "bi-people",
         desc: "Research, leadership and staff",
-      },
-      {
-        href: "/careers",
-        label: "Careers",
-        icon: "bi-briefcase",
-        desc: "Join our growing team",
       },
     ],
   },
@@ -122,9 +124,15 @@ const NAV_GROUPS: NavGroup[] = [
     eyebrow: "Join the mission",
     children: [
       {
+        href: "/careers",
+        label: "Careers",
+        icon: "bi-briefcase",
+        desc: "Join our growing team",
+      },
+      {
         href: "/partners",
         label: "Partners",
-        icon: "bi-handshake",
+        icon: "bi-globe",
         desc: "Collaborators, funders and donors",
       },
       {
@@ -165,7 +173,14 @@ const NAVBAR_CSS = `
   z-index: 1030;
 }
 
-/* ---------- Utility bar (top strip) ---------- */
+/* ---------- Icon safety net (minimal — Bootstrap Icons handles ::before) ---------- */
+.navbar-iki i.bi {
+  line-height: 1;
+  font-style: normal;
+  flex-shrink: 0;
+}
+
+/* ---------- Utility bar ---------- */
 .navbar-utility {
   max-height: 40px;
   opacity: 1;
@@ -290,7 +305,6 @@ const NAVBAR_CSS = `
   box-shadow: 0 14px 40px -22px rgba(10, 34, 57, 0.35);
 }
 
-/* Body padding accounts for utility + main at initial load */
 body { padding-top: 108px; }
 
 .navbar-iki-inner {
@@ -334,7 +348,8 @@ body { padding-top: 108px; }
   background: #ffffff;
   cursor: pointer;
   padding: 0;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease,
+    transform 0.2s ease;
 }
 .navbar-iki-toggle:hover {
   background: #f8fafc;
@@ -346,8 +361,15 @@ body { padding-top: 108px; }
   height: 2px;
   border-radius: 2px;
   background: var(--iki-navy);
-  transition: transform 0.3s ease, opacity 0.2s ease;
+  transition: transform 0.3s ease, opacity 0.2s ease,
+    background 0.2s ease;
 }
+.navbar-iki-toggle.open {
+  background: var(--iki-red);
+  border-color: var(--iki-red);
+  box-shadow: 0 8px 20px -8px rgba(227, 30, 36, 0.55);
+}
+.navbar-iki-toggle.open span { background: #ffffff; }
 .navbar-iki-toggle.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
 .navbar-iki-toggle.open span:nth-child(2) { opacity: 0; }
 .navbar-iki-toggle.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
@@ -452,8 +474,6 @@ body { padding-top: 108px; }
     visibility 0s linear 0.24s;
   z-index: 20;
 }
-/* Hover bridge — 16px of invisible hit area above the menu so the cursor
-   can cross from button to menu without a pointerleave firing. */
 .dropdown-menu-iki::before {
   content: "";
   position: absolute;
@@ -587,7 +607,7 @@ body { padding-top: 108px; }
   position: fixed;
   inset: 0;
   z-index: 1029;
-  background: rgba(10, 34, 57, 0.4);
+  background: rgba(10, 34, 57, 0.5);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   opacity: 0;
@@ -600,6 +620,9 @@ body { padding-top: 108px; }
   transition: opacity 0.2s ease, visibility 0s linear 0s;
 }
 
+/* ---------- Mobile contact footer (hidden on desktop) ---------- */
+.navbar-mobile-contact { display: none; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1200px) {
   .nav-link-iki { padding: 0.5rem 0.65rem; font-size: 0.9rem; }
@@ -611,53 +634,121 @@ body { padding-top: 108px; }
   .dropdown-text small { font-size: 0.82rem; }
 }
 
-/* Utility bar hides below 992px (mobile + small tablets) */
 @media (max-width: 991px) {
   body { padding-top: 68px; }
   .navbar-utility { display: none; }
 }
 
+/* ============================================================
+   MOBILE DRAWER — key fixes
+   1. backdrop-filter on .navbar-iki-main creates a containing
+      block for position: fixed descendants → drawer was trapped
+      inside a 68px-tall box. Remove it on mobile.
+   2. Toggle sits above the drawer so the user can close it.
+   3. Drawer has a proper header/footer structure and better
+      item styling.
+   ============================================================ */
 @media (max-width: 992px) {
-  .navbar-iki-toggle { display: flex; }
+  .navbar-iki-main {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #ffffff;
+  }
+
+  .navbar-iki-toggle {
+    display: flex;
+    position: relative;
+    z-index: 1050;
+  }
+
   .navbar-iki-menu {
     position: fixed;
-    top: 0; right: 0; bottom: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
     width: min(400px, 92vw);
+    max-width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
     gap: 0;
-    padding: 5.5rem 1.25rem 1.5rem;
+    padding: 4.75rem 0 1.25rem;
     background: #ffffff;
     border-left: 1px solid rgba(10, 34, 57, 0.08);
-    box-shadow: -24px 0 60px -20px rgba(10, 34, 57, 0.35);
+    box-shadow: -30px 0 80px -22px rgba(10, 34, 57, 0.45);
     transform: translateX(100%);
-    transition: transform 0.32s cubic-bezier(0.22, 0.8, 0.28, 1);
+    transition: transform 0.34s cubic-bezier(0.22, 0.8, 0.28, 1);
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     z-index: 1040;
+    border-top-left-radius: 22px;
+    border-bottom-left-radius: 22px;
   }
+
   .navbar-iki-menu.show { transform: translateX(0); }
+
+  .navbar-iki-menu::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--iki-red), var(--iki-blue), var(--iki-green));
+  }
+
   .navbar-iki-list {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.2rem;
+    gap: 0.35rem;
     width: 100%;
+    padding: 0 1rem;
+    margin: 0 0 0.75rem;
   }
+
   .nav-link-iki {
     width: 100%;
-    padding: 0.9rem 1rem;
+    padding: 0.92rem 1rem;
     font-size: 1rem;
+    font-weight: 600;
     justify-content: space-between;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid rgba(10, 34, 57, 0.06);
+    color: var(--iki-navy);
+    line-height: 1.25;
+    transition: background 0.18s ease, border-color 0.18s ease,
+      color 0.18s ease, transform 0.18s ease;
+  }
+  .nav-link-iki:hover {
+    background: rgba(227, 30, 36, 0.06);
+    border-color: rgba(227, 30, 36, 0.2);
+    color: var(--iki-red);
+  }
+  .nav-link-iki.active {
+    background: linear-gradient(135deg, rgba(227, 30, 36, 0.12), rgba(227, 30, 36, 0.04));
+    border-color: rgba(227, 30, 36, 0.28);
+    color: var(--iki-red);
+    font-weight: 700;
   }
   .nav-link-iki::after { display: none; }
+
   .navbar-iki-dropdown { width: 100%; }
   .dropdown-toggle-iki { width: 100%; }
+
   .dropdown-menu-iki {
     position: static;
     transform: none;
     min-width: 0;
     width: 100%;
-    padding: 0;
+    padding: 0 0 0 0.75rem;
+    margin: 0.4rem 0 0;
     background: transparent;
     border: none;
     border-radius: 0;
@@ -666,10 +757,11 @@ body { padding-top: 108px; }
     visibility: visible;
     pointer-events: auto;
     display: none;
-    margin-top: 0.25rem;
+    border-left: 2px solid rgba(227, 30, 36, 0.25);
     transition: none;
   }
   .dropdown-menu-iki::before { display: none; }
+
   .navbar-iki-dropdown.show .dropdown-menu-iki {
     display: block;
     transform: none;
@@ -677,30 +769,124 @@ body { padding-top: 108px; }
     visibility: visible;
     pointer-events: auto;
   }
+
   .dropdown-eyebrow {
-    padding: 0.65rem 1rem 0.35rem;
+    padding: 0.55rem 0.85rem 0.35rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.16em;
   }
+
   .dropdown-item-iki {
-    padding: 0.8rem 1rem;
-    background: rgba(227, 30, 36, 0.04);
-    margin-bottom: 0.25rem;
+    padding: 0.72rem 0.85rem;
+    border-radius: 10px;
+    margin-bottom: 0.3rem;
+    background: #ffffff;
+    border: 1px solid rgba(10, 34, 57, 0.05);
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
-  .dropdown-icon { width: 44px; height: 44px; font-size: 1.1rem; }
-  .dropdown-text strong { font-size: 1rem; }
-  .dropdown-text small { font-size: 0.82rem; }
+  .dropdown-item-iki:last-child { margin-bottom: 0; }
+  .dropdown-item-iki:hover {
+    background: rgba(227, 30, 36, 0.04);
+    border-color: rgba(227, 30, 36, 0.18);
+  }
+
+  .dropdown-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
+    border-radius: 10px;
+  }
+  .dropdown-text strong { font-size: 0.94rem; }
+  .dropdown-text small { font-size: 0.76rem; }
+
   .btn-contact-iki {
-    margin-top: 1rem;
-    margin-left: 0;
-    justify-content: center;
-    width: 100%;
-    padding: 0.9rem 1.2rem;
+    margin: 0.75rem 1rem 0;
+    padding: 0.95rem 1.2rem;
     font-size: 0.95rem;
+    justify-content: center;
+    width: calc(100% - 2rem);
+    border-radius: 14px;
+  }
+  .btn-contact-iki svg { width: 16px; height: 16px; }
+
+  .navbar-mobile-contact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin: 1rem 1rem 0;
+    padding: 1.15rem 1rem 1rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--iki-navy) 0%, var(--iki-navy-2) 100%);
+    color: #c3d3e5;
+    font-size: 0.82rem;
+  }
+  .navbar-mobile-contact-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: inherit;
+    text-decoration: none;
+    line-height: 1.35;
+    transition: color 0.15s ease;
+    word-break: break-word;
+  }
+  .navbar-mobile-contact-row:hover { color: #ffffff; }
+  .navbar-mobile-contact-row i {
+    color: var(--iki-sky);
+    font-size: 0.9rem;
+    flex-shrink: 0;
+    width: 18px;
+    text-align: center;
+  }
+  .navbar-mobile-contact-row span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .navbar-mobile-social {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .navbar-mobile-social a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 0.88rem;
+    transition: background 0.15s ease, border-color 0.15s ease,
+      transform 0.15s ease;
+  }
+  .navbar-mobile-social a:hover {
+    background: var(--iki-red);
+    border-color: var(--iki-red);
+    transform: translateY(-1px);
   }
 }
 
 @media (max-width: 480px) {
   body { padding-top: 60px; }
   .navbar-iki-brand img { height: 34px; }
+
+  .navbar-iki-menu {
+    padding-top: 4.25rem;
+    width: min(360px, 94vw);
+  }
+  .nav-link-iki {
+    padding: 0.85rem 0.9rem;
+    font-size: 0.96rem;
+  }
+  .dropdown-item-iki { padding: 0.65rem 0.75rem; }
+  .dropdown-icon { width: 36px; height: 36px; font-size: 0.95rem; }
+  .dropdown-text strong { font-size: 0.9rem; }
+  .dropdown-text small { font-size: 0.72rem; }
+  .navbar-mobile-contact { padding: 1rem 0.9rem 0.9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -717,6 +903,22 @@ body { padding-top: 108px; }
 /* Component                                                          */
 /* ------------------------------------------------------------------ */
 
+const BOOTSTRAP_ICONS_HREF =
+  "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css";
+
+/**
+ * Parse a version string like "1.11.3" into [major, minor, patch].
+ * Returns [0, 0, 0] if the string cannot be parsed.
+ */
+function parseVersion(v: string): [number, number, number] {
+  const parts = v.split(".").map((n) => parseInt(n, 10));
+  return [
+    parts[0] || 0,
+    parts[1] || 0,
+    parts[2] || 0,
+  ];
+}
+
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -729,6 +931,43 @@ export default function Navbar() {
     setMobileOpen(false);
     setOpenDropdown(null);
   }
+
+  /* ----------------------------------------------------------------
+     Ensure a MODERN Bootstrap Icons stylesheet is loaded.
+     The old safety net skipped loading if ANY link existed — which
+     caused problems when the project already had an OLD version
+     (e.g. v1.0.0) that lacked newer icons like bi-globe2.
+     Now we only skip if the existing link is v1.10+.
+     ---------------------------------------------------------------- */
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const links = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[href*="bootstrap-icons"]')
+    );
+
+    for (const link of links) {
+      const href = link.getAttribute("href") || "";
+      const match = href.match(/bootstrap-icons@?\/?([\d.]+)/);
+      if (match) {
+        const [major, minor] = parseVersion(match[1]);
+        if (major > 1 || (major === 1 && minor >= 10)) {
+          return; // modern enough
+        }
+      }
+    }
+
+    const existingTag = document.querySelector(
+      'link[data-iki-bootstrap-icons="true"]'
+    );
+    if (existingTag) return;
+
+    const newLink = document.createElement("link");
+    newLink.rel = "stylesheet";
+    newLink.href = BOOTSTRAP_ICONS_HREF;
+    newLink.setAttribute("data-iki-bootstrap-icons", "true");
+    document.head.appendChild(newLink);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -993,6 +1232,41 @@ export default function Navbar() {
                   />
                 </svg>
               </Link>
+
+              {/* Mobile-only contact footer — replaces the hidden utility bar */}
+              <div className="navbar-mobile-contact">
+                <a
+                  href={`tel:${CONTACT.phone}`}
+                  className="navbar-mobile-contact-row"
+                >
+                  <i className="bi bi-telephone-fill" aria-hidden="true" />
+                  <span>{CONTACT.phoneDisplay}</span>
+                </a>
+                <a
+                  href={`mailto:${CONTACT.email}`}
+                  className="navbar-mobile-contact-row"
+                >
+                  <i className="bi bi-envelope-fill" aria-hidden="true" />
+                  <span>{CONTACT.email}</span>
+                </a>
+                <span className="navbar-mobile-contact-row">
+                  <i className="bi bi-geo-alt-fill" aria-hidden="true" />
+                  <span>{CONTACT.location}</span>
+                </span>
+                <div className="navbar-mobile-social">
+                  {SOCIAL_LINKS.map((s) => (
+                    <a
+                      key={s.label}
+                      href={s.href}
+                      aria-label={s.label}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <i className={`bi ${s.icon}`} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </div>
             </div>
           </nav>
         </div>
