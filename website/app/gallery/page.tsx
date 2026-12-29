@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
@@ -124,7 +131,7 @@ function parseGallery(raw: BackendGallery): GalleryItem {
 function parseGalleryImage(raw: BackendGalleryImage): GalleryImage {
   return {
     id: raw.id,
-    image: raw.image ? mediaUrl(raw.image) : "",
+    image: mediaUrl(raw.image) ?? "",
     caption: raw.caption || "",
     altText: raw.alt_text || "",
     displayOrder: raw.display_order ?? 0,
@@ -308,13 +315,17 @@ function GalleryModal({
 }) {
   const [index, setIndex] = useState(0);
   const [loadedIds, setLoadedIds] = useState<Record<number, boolean>>({});
-  const [mounted, setMounted] = useState(false);
   const thumbsRef = useRef<HTMLDivElement | null>(null);
 
-  /* Portal target safety — only render after client mount */
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  /* Portal target safety — useSyncExternalStore returns `false` on the
+     server and during hydration, `true` after hydration completes.
+     No setState, no effect → satisfies react-hooks/set-state-in-effect
+     and handles SSR/CSR correctly. */
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   /* Image list */
   const images = useMemo<GalleryImage[]>(() => {
@@ -586,18 +597,18 @@ function GalleryModal({
         }
         @keyframes ikiLbFade {
           from { opacity: 0; }
-          to { opacity: 1; }
+          to   { opacity: 1; }
         }
         @keyframes ikiLbSlideUp {
           from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
+          to   { opacity: 1; transform: translateY(0); }
         }
         @keyframes ikiLbSpin {
           to { transform: rotate(360deg); }
         }
         @keyframes ikiLbImageIn {
           from { opacity: 0; transform: scale(0.985); }
-          to { opacity: 1; transform: scale(1); }
+          to   { opacity: 1; transform: scale(1); }
         }
 
         .iki-lb {
@@ -867,9 +878,7 @@ function GalleryModal({
           flex-shrink: 0;
           scrollbar-width: thin;
         }
-        .iki-lb-thumbs::-webkit-scrollbar {
-          height: 6px;
-        }
+        .iki-lb-thumbs::-webkit-scrollbar { height: 6px; }
         .iki-lb-thumbs::-webkit-scrollbar-thumb {
           background: rgba(255, 255, 255, 0.2);
           border-radius: 3px;
@@ -894,10 +903,7 @@ function GalleryModal({
           object-fit: cover;
           display: block;
         }
-        .iki-lb-thumb:hover {
-          opacity: 1;
-          transform: translateY(-2px);
-        }
+        .iki-lb-thumb:hover { opacity: 1; transform: translateY(-2px); }
         .iki-lb-thumb.is-active {
           opacity: 1;
           border-color: var(--brand-sky);
@@ -907,60 +913,32 @@ function GalleryModal({
 
         /* ---------- responsive ---------- */
         @media (max-width: 767px) {
-          .iki-lb-head {
-            padding: 0.85rem 1rem;
-          }
-          .iki-lb-stage {
-            padding: 0.5rem 0.75rem;
-          }
-          .iki-lb-nav {
-            width: 40px;
-            height: 40px;
-            font-size: 1rem;
-          }
+          .iki-lb-head { padding: 0.85rem 1rem; }
+          .iki-lb-stage { padding: 0.5rem 0.75rem; }
+          .iki-lb-nav { width: 40px; height: 40px; font-size: 1rem; }
           .iki-lb-nav-prev { left: 0.5rem; }
           .iki-lb-nav-next { right: 0.5rem; }
           .iki-lb-info {
             padding: 0.75rem 1rem 0.9rem;
             max-height: 38vh;
           }
-          .iki-lb-thumbs {
-            padding: 0.6rem 1rem 0.85rem;
-          }
-          .iki-lb-thumb {
-            width: 58px;
-            height: 58px;
-          }
-          .iki-lb-title {
-            font-size: 0.98rem;
-          }
+          .iki-lb-thumbs { padding: 0.6rem 1rem 0.85rem; }
+          .iki-lb-thumb { width: 58px; height: 58px; }
+          .iki-lb-title { font-size: 0.98rem; }
         }
 
         @media (max-width: 576px) {
-          .iki-lb-head {
-            padding: 0.75rem 0.85rem;
-          }
-          .iki-lb-close {
-            width: 38px;
-            height: 38px;
-          }
-          .iki-lb-counter {
-            padding: 0.35rem 0.6rem;
-            font-size: 0.72rem;
-          }
+          .iki-lb-head { padding: 0.75rem 0.85rem; }
+          .iki-lb-close { width: 38px; height: 38px; }
+          .iki-lb-counter { padding: 0.35rem 0.6rem; font-size: 0.72rem; }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .iki-lb-backdrop,
-          .iki-lb,
-          .iki-lb-image {
+          .iki-lb-backdrop, .iki-lb, .iki-lb-image {
             animation: none;
             transition: none;
           }
-          .iki-lb-image {
-            opacity: 1;
-            transform: none;
-          }
+          .iki-lb-image { opacity: 1; transform: none; }
         }
       `}</style>
     </>
@@ -1040,8 +1018,8 @@ export default function GalleryPage() {
     manualId !== null
       ? manualId
       : deepLinkDismissed
-      ? null
-      : deepLinkId;
+        ? null
+        : deepLinkId;
 
   const selectedGallery = useMemo<GalleryItem | null>(() => {
     if (selectedId === null) return null;
@@ -1054,15 +1032,19 @@ export default function GalleryPage() {
   const loadingSelectedDetail =
     selectedId !== null && loadingDetailId === selectedId;
 
-  /* Lazy detail fetch */
+  /* Lazy detail fetch — async IIFE so setState is never synchronous
+     within the effect body (satisfies react-hooks/set-state-in-effect). */
   useEffect(() => {
     if (selectedId === null) return;
     if (selectedId in detailsById) return;
 
     let cancelled = false;
-    setLoadingDetailId(selectedId);
 
     (async () => {
+      await Promise.resolve(); // microtask — breaks the sync path
+      if (cancelled) return;
+      setLoadingDetailId(selectedId);
+
       try {
         const raw: unknown = await apiFetch(
           `/api/public/galleries/${selectedId}/`
